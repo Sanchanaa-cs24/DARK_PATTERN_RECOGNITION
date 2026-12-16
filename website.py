@@ -215,7 +215,7 @@ def inspect_state(page, text_model, visual_model, phase, index, url, ocr_budget=
     findings = result["findings"] + observed_rules([i for i in dom["items"] if not i.get("occluded")], width, height)
     if text_node_items:
         for finding in result["findings"]:
-            finding["source"] = "DOM text-node supplement + " + finding.get("source", "Text model")
+            finding["source"] = "DOM text-node fallback/supplement + " + finding.get("source", "Text model")
     ocr_text_chars = 0
     ocr_error = None
     if text_chars < 80 and ocr_budget is not None and ocr_budget[0] > 0:
