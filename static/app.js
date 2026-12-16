@@ -122,7 +122,7 @@ function renderReport(data, historical = false) {
       details.append(el('p','',`Sitemap · ${c.sitemap_found ? 'found' : 'not found'} (${c.sitemap_urls_discovered} same-site URLs) · robots.txt · ${c.robots_txt_found ? 'read and honored' : 'not found or unavailable'} · blocked by its rules ${c.robots_blocked}`));
       if (c.page_limit_reached || c.time_limit_reached) details.append(el('p','',`Coverage limit reached · ${[c.page_limit_reached && 'page cap', c.time_limit_reached && 'time cap'].filter(Boolean).join(' and ')}`));
     }
-    (data.pages || []).forEach(p => details.append(el('p','',p.phase + ' · ' + p.url + ' · ' + p.element_count + ' visible elements · ' + (p.model_candidate_count || 0) + ' readable text snippets · DOM ' + (p.dom_text_chars || 0) + ' chars (' + (p.text_node_fallback_items || 0) + ' text-node fallback items) · OCR ' + (p.ocr_text_chars || 0) + ' chars · ' + Object.entries(p.controls || {}).map(([k,v]) => `${k} ${v}`).join(', '))));
+    (data.pages || []).forEach(p => details.append(el('p','',p.phase + ' · ' + p.url + ' · ' + p.element_count + ' visible elements · ' + (p.model_candidate_count || 0) + ' readable text snippets · DOM ' + (p.dom_text_chars || 0) + ' chars (' + (p.text_node_fallback_items || 0) + ' text-node fallback items) · OCR ' + (p.ocr_text_chars || 0) + ' chars · ' + Object.entries(p.controls || {}).map(([k,v]) => `${k} ${v}`).join(', ') + (p.image_error ? ' · ' + p.image_error : ''))));
     (data.interactions || []).forEach(i => details.append(el('p','',i.action + ' · ' + i.url)));
     (data.inaccessible || []).forEach(i => details.append(el('p','', 'Not inspected · ' + i.url + ' · ' + i.reason)));
     (data.limitations || []).forEach(i => details.append(el('p','',i)));
@@ -158,20 +158,24 @@ function renderReport(data, historical = false) {
     card.style.setProperty('--score', Math.round(f.score * 100) + '%');
     const head = el('div','finding-head');
     head.append(el('h3','',f.category), el('span','tag',f.status), el('span','tag',f.severity + ' impact'));
-    const select = el('button','text-button','Highlight evidence');
-    select.type = 'button'; select.addEventListener('click', () => {
-      showEvidencePage(data, f.page_index || 0, index);
-      $('image-panel').scrollIntoView({block:'nearest'});
-    });
+    const evidencePage = data.pages?.[f.page_index || 0];
+    const hasEvidenceImage = data.pages ? Boolean(evidencePage?.image) : data.scan_type !== 'History' && Boolean(objectUrl);
+    const select = hasEvidenceImage ? el('button','text-button','Highlight evidence') : null;
+    if (select) {
+      select.type = 'button'; select.addEventListener('click', () => {
+        showEvidencePage(data, f.page_index || 0, index);
+        $('image-panel').scrollIntoView({block:'nearest'});
+      });
+    }
     card.append(head, el('blockquote','',f.text), el('p','',f.reason),
       el('p','advice','What to check · ' + f.advice),
         el('p','score', f.score_type === 'none' ? (f.source || 'Rule') + ' · no ML confidence' :
         f.score_type === 'uncalibrated_visual_score' ? 'Visual model suggestion · uncalibrated' :
         'Text signal ' + Math.round(f.score*100) + '/100 · ' + (f.source || 'Text and layout')),
-      select);
+      ...(select ? [select] : []));
     if (f.page_url) card.append(el('p','score', f.phase + ' · ' + f.page_url));
     if (f.prediction) card.append(el('p','score', 'Text model class · ' + f.prediction));
-    card.addEventListener('click', () => showEvidencePage(data, f.page_index || 0, index));
+    if (hasEvidenceImage) card.addEventListener('click', () => showEvidencePage(data, f.page_index || 0, index));
     $('findings').append(card);
   });
   showEvidencePage(data, 0, count ? 0 : -1);
