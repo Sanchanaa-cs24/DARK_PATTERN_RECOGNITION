@@ -1,0 +1,269 @@
+{
+  "source": "https://doi.org/10.5281/zenodo.15036779",
+  "seed": 42,
+  "split": "grouped by near-duplicate dHash; app identity unavailable",
+  "counts": {
+    "train": 959,
+    "validation": 329,
+    "test": 318
+  },
+  "selected_C": 0.01,
+  "thresholds": {
+    "False Urgency": 0.9500000000000004,
+    "Visual Interference": 0.8500000000000003,
+    "Misdirection": 1.01,
+    "Privacy Zuckering": 1.01,
+    "Obstruction": 0.6000000000000001
+  },
+  "validation_candidates": {
+    "0.01": {
+      "exact_match_accuracy": 0.5531914893617021,
+      "macro_precision": 0.4926586772006619,
+      "macro_recall": 0.6512400168137873,
+      "macro_f1": 0.5432669208824933,
+      "per_class": {
+        "False Urgency": {
+          "precision": 0.625,
+          "recall": 1.0,
+          "f1": 0.7692307692307693,
+          "confusion_matrix": [
+            [
+              313,
+              6
+            ],
+            [
+              0,
+              10
+            ]
+          ]
+        },
+        "Visual Interference": {
+          "precision": 0.5512820512820513,
+          "recall": 0.7049180327868853,
+          "f1": 0.6187050359712231,
+          "confusion_matrix": [
+            [
+              233,
+              35
+            ],
+            [
+              18,
+              43
+            ]
+          ]
+        },
+        "Misdirection": {
+          "precision": 0.3181818181818182,
+          "recall": 0.5,
+          "f1": 0.3888888888888889,
+          "confusion_matrix": [
+            [
+              300,
+              15
+            ],
+            [
+              7,
+              7
+            ]
+          ]
+        },
+        "Privacy Zuckering": {
+          "precision": 0.08333333333333333,
+          "recall": 0.3076923076923077,
+          "f1": 0.13114754098360656,
+          "confusion_matrix": [
+            [
+              272,
+              44
+            ],
+            [
+              9,
+              4
+            ]
+          ]
+        },
+        "Obstruction": {
+          "precision": 0.8854961832061069,
+          "recall": 0.7435897435897436,
+          "f1": 0.8083623693379791,
+          "confusion_matrix": [
+            [
+              158,
+              15
+            ],
+            [
+              40,
+              116
+            ]
+          ]
+        }
+      }
+    },
+    "0.1": {
+      "exact_match_accuracy": 0.574468085106383,
+      "macro_precision": 0.4854732254047322,
+      "macro_recall": 0.5787659881102505,
+      "macro_f1": 0.5176864590093013,
+      "per_class": {
+        "False Urgency": {
+          "precision": 0.6,
+          "recall": 0.9,
+          "f1": 0.72,
+          "confusion_matrix": [
+            [
+              313,
+              6
+            ],
+            [
+              1,
+              9
+            ]
+          ]
+        },
+        "Visual Interference": {
+          "precision": 0.5205479452054794,
+          "recall": 0.6229508196721312,
+          "f1": 0.5671641791044776,
+          "confusion_matrix": [
+            [
+              233,
+              35
+            ],
+            [
+              23,
+              38
+            ]
+          ]
+        },
+        "Misdirection": {
+          "precision": 0.375,
+          "recall": 0.42857142857142855,
+          "f1": 0.4,
+          "confusion_matrix": [
+            [
+              305,
+              10
+            ],
+            [
+              8,
+              6
+            ]
+          ]
+        },
+        "Privacy Zuckering": {
+          "precision": 0.09090909090909091,
+          "recall": 0.23076923076923078,
+          "f1": 0.13043478260869565,
+          "confusion_matrix": [
+            [
+              286,
+              30
+            ],
+            [
+              10,
+              3
+            ]
+          ]
+        },
+        "Obstruction": {
+          "precision": 0.8409090909090909,
+          "recall": 0.7115384615384616,
+          "f1": 0.7708333333333334,
+          "confusion_matrix": [
+            [
+              152,
+              21
+            ],
+            [
+              45,
+              111
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "test": {
+    "exact_match_accuracy": 0.5943396226415094,
+    "macro_precision": 0.36453900709219855,
+    "macro_recall": 0.3734902213625618,
+    "macro_f1": 0.36676104053236536,
+    "per_class": {
+      "False Urgency": {
+        "precision": 0.5,
+        "recall": 0.6363636363636364,
+        "f1": 0.56,
+        "confusion_matrix": [
+          [
+            300,
+            7
+          ],
+          [
+            4,
+            7
+          ]
+        ]
+      },
+      "Visual Interference": {
+        "precision": 0.5,
+        "recall": 0.425531914893617,
+        "f1": 0.45977011494252873,
+        "confusion_matrix": [
+          [
+            251,
+            20
+          ],
+          [
+            27,
+            20
+          ]
+        ]
+      },
+      "Misdirection": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "confusion_matrix": [
+          [
+            304,
+            0
+          ],
+          [
+            14,
+            0
+          ]
+        ]
+      },
+      "Privacy Zuckering": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "confusion_matrix": [
+          [
+            287,
+            0
+          ],
+          [
+            31,
+            0
+          ]
+        ]
+      },
+      "Obstruction": {
+        "precision": 0.8226950354609929,
+        "recall": 0.8055555555555556,
+        "f1": 0.8140350877192982,
+        "confusion_matrix": [
+          [
+            149,
+            25
+          ],
+          [
+            28,
+            116
+          ]
+        ]
+      }
+    }
+  }
+}

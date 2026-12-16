@@ -1,0 +1,36 @@
+Dark Pattern Detector project layout (local runtime state is kept out of this list)
+
+app.py                     Flask entry point and API routes
+catalog.py                 Pattern catalog and scanner capability descriptions
+detector.py                Traditional ML inference and evidence rules
+vision.py                  OCR, QR, image and visual feature processing
+website.py                 Read-only website crawler and rendered-page analysis
+url_security.py            Public URL checks and DNS-pinned egress proxy
+jobs.py                    Background website scan jobs
+reports.py                 Report summaries and optional scan history
+dom_extract.js             Visible page evidence extraction
+ocr.cjs                    Local Tesseract.js worker
+
+data/
+  ecommerce.tsv            Licensed text training data
+  LICENSE-ec-darkpattern.txt
+models/
+  text_model.joblib        Trained text classifier
+  visual_model.joblib      Trained visual classifier
+  manifest.json            Model artifact hashes and runtime metadata
+  text_metrics.json        Text model evaluation
+  visual_metrics.json      Visual model evaluation
+  heldout_evaluation.json  Held-out evaluation report
+scripts/                   Data preparation, training and evaluation tools
+static/                    Frontend CSS/JavaScript and referenced assets
+templates/                 Flask HTML templates
+tests/                     Unit and integration tests
+
+README.md                  Setup, usage, limitations and verification
+requirements.txt           Python dependencies
+package.json               Node.js OCR dependencies
+package-lock.json          Locked Node.js dependency graph
+pytest.ini                 Pytest marker configuration
+.gitignore                 Generated-file and private-history exclusions
+
+Local runtime folders retained separately: .venv/, node_modules/, instance/.

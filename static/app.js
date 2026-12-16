@@ -1,0 +1,408 @@
+﻿const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+let mode = 'screenshot', qrMode = false;
+let file = null, objectUrl = null, report = null, busy = false, catalog = [], filter = 'All';
+const message = text => { $('message').textContent = text; };
+
+function setFile(next) {
+  if (busy || !next) return;
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(next.type)) {
+    message('Choose a PNG, JPG or WebP image.'); return;
+  }
+  if (next.size > 10 * 1024 * 1024 || next.size === 0) {
+    message('Choose a non-empty image under 10 MB.'); return;
+  }
+  if (objectUrl) URL.revokeObjectURL(objectUrl);
+  qrMode = mode === 'qr'; file = next; objectUrl = URL.createObjectURL(next); report = null;
+  $('thumb').src = objectUrl;
+  $('filename').textContent = next.name;
+  $('filesize').textContent = (next.size / 1024).toFixed(1) + ' KB';
+  $('selection').hidden = false;
+  $('results').hidden = true;
+  message('Image ready to analyze.');
+}
+function clearFile() {
+  if (busy) return;
+  file = null; report = null;
+  if (objectUrl) URL.revokeObjectURL(objectUrl);
+  objectUrl = null;
+  $('file-input').value = '';
+  $('thumb').removeAttribute('src');
+  $('report-image').removeAttribute('src');
+  $('selection').hidden = true; $('results').hidden = true; message('');
+}
+$('file-input').addEventListener('change', e => setFile(e.target.files[0]));
+$('clear').addEventListener('click', clearFile);
+const zone = $('dropzone');
+['dragenter', 'dragover'].forEach(name => zone.addEventListener(name, e => {
+  e.preventDefault(); if (!busy) zone.classList.add('dragging');
+}));
+['dragleave', 'drop'].forEach(name => zone.addEventListener(name, e => {
+  e.preventDefault(); zone.classList.remove('dragging');
+}));
+zone.addEventListener('drop', e => setFile(e.dataTransfer.files[0]));
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('drop', e => e.preventDefault());
+
+function setBusy(value) {
+  busy = value;
+  ['run', 'clear', 'sample', 'file-input', 'url-run', 'url-input'].forEach(id => { $(id).disabled = value; });
+  document.querySelectorAll('[data-mode]').forEach(b => { b.disabled = value; });
+  $('run').textContent = value ? 'Analyzing…' : 'Analyze image';
+}
+function highlight(index) {
+  document.querySelectorAll('.finding, .overlay').forEach(node => {
+    node.classList.toggle('active', Number(node.dataset.index) === index);
+  });
+}
+function position(node, box) {
+  const [x,y,w,h] = box;
+  Object.assign(node.style, {left: (x*100)+'%', top: (y*100)+'%', width: (w*100)+'%', height: (h*100)+'%'});
+}
+function showEvidencePage(data, pageIndex = 0, active = -1) {
+  const page = data.pages?.[pageIndex];
+  const src = page?.image ? 'data:image/jpeg;base64,' + page.image :
+    (!data.pages && data.scan_type !== 'History' ? objectUrl : null);
+  $('image-panel').hidden = !src;
+  $('overlays').replaceChildren();
+  if (!src) return;
+  $('report-image').src = src;
+  $('page-select').value = String(pageIndex);
+  data.findings.forEach((f, index) => {
+    if ((f.page_index || 0) !== pageIndex || !f.box) return;
+    const overlay = el('button','overlay');
+    overlay.type = 'button'; overlay.dataset.index = index;
+    overlay.setAttribute('aria-label', 'Highlight ' + f.category + ' evidence');
+    position(overlay, f.box);
+    overlay.addEventListener('click', () => highlight(index));
+    $('overlays').append(overlay);
+  });
+  highlight(active);
+}
+function renderReport(data, historical = false) {
+  if (historical) data = {...data, scan_type: 'History'};
+  $('overlays').replaceChildren();
+  $('findings').replaceChildren();
+  $('qr-results').replaceChildren();
+  $('unassessed').replaceChildren();
+  const count = data.findings.length;
+  const observations = [...(data.observations || []), ...(data.pages || []).flatMap(p => p.observations || [])];
+  const overview = data.overview || {risk:'Inconclusive', outcome:'Inconclusive', severity:{High:0,Medium:0,Low:0}, categories:{}};
+  $('report-overview').replaceChildren();
+  [['Overall outcome', overview.outcome || overview.risk], ['Findings', count], ...['High','Medium','Low'].map(k => [k,overview.severity[k] || 0])]
+    .forEach(([label,value]) => {
+      const item = el('div','metric'); item.append(el('span','',label), el('b','',String(value)));
+      $('report-overview').append(item);
+    });
+  $('report-meta').replaceChildren();
+  $('report-meta').append(el('p','', [data.scan_type, data.scan_date, data.url].filter(Boolean).join(' · ')));
+  const cats = Object.entries(overview.categories || {}).map(([k,v]) => k + ' (' + v + ')').join(' · ');
+  if (cats) $('report-meta').append(el('p','', 'Categories · ' + cats));
+  observations.slice(0,8).forEach(o => $('report-meta').append(el('p','',
+    'Supporting observation · ' + o.kind + (Number.isFinite(o.score) ? ' · model signal ' + Math.round(o.score * 100) + '/100' : '') + ' · “' + o.text + '”')));
+  if (data.pages) {
+    const details = el('details','limits');
+    details.append(el('summary','','Pages, interactions and limitations'));
+    if (data.crawl) {
+      const c = data.crawl;
+      details.append(el('p','',`Crawl coverage · ${c.pages_scanned} pages scanned / ${c.pages_discovered} discovered · depth ${c.max_depth_reached} of ${c.max_depth} · limit ${c.max_pages} pages / ${c.max_seconds}s`));
+      details.append(el('p','',`Extracted visible text · ${(data.pages || []).reduce((n,p) => n + (p.dom_text_chars || 0), 0)} DOM characters and ${(data.pages || []).reduce((n,p) => n + (p.ocr_text_chars || 0), 0)} OCR characters.`));
+      details.append(el('p','',`Sitemap · ${c.sitemap_found ? 'found' : 'not found'} (${c.sitemap_urls_discovered} same-site URLs) · robots.txt · ${c.robots_txt_found ? 'read and honored' : 'not found or unavailable'} · blocked by its rules ${c.robots_blocked}`));
+      if (c.page_limit_reached || c.time_limit_reached) details.append(el('p','',`Coverage limit reached · ${[c.page_limit_reached && 'page cap', c.time_limit_reached && 'time cap'].filter(Boolean).join(' and ')}`));
+    }
+    (data.pages || []).forEach(p => details.append(el('p','',p.phase + ' · ' + p.url + ' · ' + p.element_count + ' visible elements · ' + (p.model_candidate_count || 0) + ' readable text snippets · DOM ' + (p.dom_text_chars || 0) + ' chars (' + (p.text_node_fallback_items || 0) + ' text-node fallback items) · OCR ' + (p.ocr_text_chars || 0) + ' chars · ' + Object.entries(p.controls || {}).map(([k,v]) => `${k} ${v}`).join(', '))));
+    (data.interactions || []).forEach(i => details.append(el('p','',i.action + ' · ' + i.url)));
+    (data.inaccessible || []).forEach(i => details.append(el('p','', 'Not inspected · ' + i.url + ' · ' + i.reason)));
+    (data.limitations || []).forEach(i => details.append(el('p','',i)));
+    (data.errors || []).forEach(i => details.append(el('p','', 'Scan limitation · ' + i)));
+    $('report-meta').append(details);
+  }
+  const selectPage = $('page-select');
+  selectPage.replaceChildren(); selectPage.hidden = !data.pages?.length;
+  (data.pages || []).forEach((p,i) => {
+    const option = el('option','',p.phase + ' · ' + p.url); option.value = i; selectPage.append(option);
+  });
+  selectPage.onchange = () => showEvidencePage(data, Number(selectPage.value));
+  $('save-report').hidden = historical || !data.report_id;
+  $('save-report').disabled = false; $('save-report').textContent = 'Save to history';
+  const outcome = overview.outcome || overview.risk;
+  $('summary').textContent = outcome === 'No patterns detected'
+    ? `The inspected content produced no sufficiently supported dark-pattern signals. ${overview.pages_inspected || data.pages?.length || 0} page states were inspected${overview.coverage_complete === false ? ' with partial crawl coverage' : ''}; this does not establish that the full site is free of patterns.`
+    : outcome === 'Potential'
+      ? `${count} potential finding(s)${observations.length ? ` and ${observations.length} separate observation(s)` : ''} need human review. Scores describe model signals and do not establish deceptive intent.`
+      : outcome === 'Detected'
+        ? `${count} finding(s) met the detector's supported evidence criteria.`
+        : 'The scan did not gather enough readable evidence for a reliable result. Check the scan limitations and try another public page.';
+  if (!count) {
+    const empty = el('div','empty-state');
+    empty.append(el('h3','',observations.length ? 'No supported category finding' : outcome === 'No patterns detected' ? 'No patterns detected in inspected content' : 'Insufficient evidence'),
+      el('p','',observations.length ? 'Review the separate observations above. Verify each claim independently.' : outcome === 'No patterns detected' ? 'The pages inspected did not contain evidence that met the detector criteria.' : 'Try a clearer screenshot or another public page.'));
+    $('findings').append(empty);
+  }
+  data.findings.forEach((f, index) => {
+    const card = el('article','finding');
+    card.dataset.index = index;
+    card.dataset.impact = String(f.severity).toLowerCase();
+    card.style.setProperty('--score', Math.round(f.score * 100) + '%');
+    const head = el('div','finding-head');
+    head.append(el('h3','',f.category), el('span','tag',f.status), el('span','tag',f.severity + ' impact'));
+    const select = el('button','text-button','Highlight evidence');
+    select.type = 'button'; select.addEventListener('click', () => {
+      showEvidencePage(data, f.page_index || 0, index);
+      $('image-panel').scrollIntoView({block:'nearest'});
+    });
+    card.append(head, el('blockquote','',f.text), el('p','',f.reason),
+      el('p','advice','What to check · ' + f.advice),
+        el('p','score', f.score_type === 'none' ? (f.source || 'Rule') + ' · no ML confidence' :
+        f.score_type === 'uncalibrated_visual_score' ? 'Visual model suggestion · uncalibrated' :
+        'Text signal ' + Math.round(f.score*100) + '/100 · ' + (f.source || 'Text and layout')),
+      select);
+    if (f.page_url) card.append(el('p','score', f.phase + ' · ' + f.page_url));
+    if (f.prediction) card.append(el('p','score', 'Text model class · ' + f.prediction));
+    card.addEventListener('click', () => showEvidencePage(data, f.page_index || 0, index));
+    $('findings').append(card);
+  });
+  showEvidencePage(data, 0, count ? 0 : -1);
+  if (data.scan_type === 'QR' && !data.qr_codes?.length) {
+    $('qr-results').append(el('p','empty-state','No QR code decoded. Try a sharper image with all four edges visible.'));
+  }
+  (data.qr_codes || []).forEach(q => {
+    const box = el('div','empty-state qr-result');
+    box.append(el('h3','','Decoded QR content'), el('p','',q.text), el('p','','Destination was not opened.'));
+    if (q.destination) {
+      box.append(el('p','',q.destination.note), el('p','', (q.destination.flags || []).join(' · ')));
+      if (q.destination.valid) {
+        const scan = el('button','browse','Review website scan');
+        scan.type = 'button'; scan.onclick = () => {
+          switchMode('website'); $('url-input').value = q.destination.url;
+          $('detector').scrollIntoView({block:'start'});
+          message('Destination shown above. Select Scan website to proceed.');
+        }; box.append(scan);
+      }
+    }
+    $('qr-results').append(box);
+  });
+  (data.unassessed || []).forEach(u => {
+    const row = el('div','');
+    row.append(el('b','',u.category), el('p','',u.status + ' · ' + u.reason));
+    $('unassessed').append(row);
+  });
+  $('results').hidden = false;
+  $('results').scrollIntoView({behavior:'auto', block:'start'});
+}
+async function runAnalysis() {
+  if (!file || busy) return;
+  setBusy(true); message('Checking text, layout and QR codes. This may take a minute.');
+  $('results').hidden = true; report = null;
+  try {
+    const form = new FormData(); form.append('image', file);
+    const response = await fetch(qrMode ? '/api/qr' : '/api/screenshot', {method:'POST', body:form});
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Analysis failed.');
+    report = data; message('Analysis complete.'); renderReport(data);
+  } catch (err) {
+    message(err.message || 'Could not reach the local analysis service.');
+  } finally { setBusy(false); }
+}
+$('run').addEventListener('click', runAnalysis);
+$('sample').addEventListener('click', async () => {
+  if (busy) return;
+  const c = document.createElement('canvas'); c.width = 1000; c.height = 620;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#faf8f1'; ctx.fillRect(0,0,1000,620);
+  ctx.fillStyle = '#1c2c3a'; ctx.font = 'bold 36px Arial'; ctx.fillText('Maison Market',55,65);
+  ctx.fillStyle = '#d2d7cd'; ctx.fillRect(55,90,890,2);
+  ctx.fillStyle = '#1c2c3a'; ctx.font = 'bold 48px Arial'; ctx.fillText('Your order',55,160);
+  ctx.font = '28px Arial'; ctx.fillText('Everyday tote',55,222); ctx.fillText('$48',865,222);
+  ctx.fillStyle = '#fff0e3'; ctx.fillRect(55,260,890,120);
+  ctx.fillStyle = '#963421'; ctx.font = 'bold 34px Arial';
+  ctx.fillText('FLASH SALE | LIMITED TIME ONLY',80,311);
+  ctx.font = '26px Arial'; ctx.fillText('Offer ends in 04:59',80,352);
+  ctx.fillStyle = '#1c2c3a'; ctx.fillRect(55,420,890,65);
+  ctx.fillStyle = 'white'; ctx.font = 'bold 27px Arial'; ctx.fillText('Continue to payment',80,462);
+  ctx.fillStyle = '#52616a'; ctx.font = '22px Arial'; ctx.fillText('Fictional example for testing',55,555);
+  const blob = await new Promise(resolve => c.toBlob(resolve,'image/png'));
+  if (!blob) { message('Could not create the sample image.'); return; }
+  setFile(new File([blob],'sample-checkout.png',{type:'image/png'}));
+  await runAnalysis();
+});
+$('download').addEventListener('click', () => {
+  if (!report) return;
+  const blob = new Blob([JSON.stringify(report,null,2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob), a = el('a');
+  a.href = url; a.download = 'dark-pattern-report.json'; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
+function openPattern(p) {
+  const body = $('dialog-body'); body.replaceChildren();
+  body.append(el('div','eyebrow',p.group), el('h2','',p.name), el('p','',p.description),
+    el('p','','What to check · ' + p.advice), el('p','','Potential impact · ' + p.severity));
+  if (p.capabilities) body.append(el('p','','Screenshot · ' + p.capabilities.screenshot),
+    el('p','','Website · ' + p.capabilities.website));
+  $('pattern-dialog').showModal();
+}
+function renderLibrary() {
+  const query = $('search').value.trim().toLowerCase();
+  const matches = catalog.filter(p => (filter === 'All' || p.group === filter) &&
+    [p.name,p.group,p.description,p.advice].join(' ').toLowerCase().includes(query));
+  $('library-list').replaceChildren();
+  matches.forEach(p => {
+    const button = el('button','pattern-card'); button.type = 'button';
+    const copy = el('span'); copy.append(el('b','',p.name),el('small','',p.group));
+    const icon = document.createElementNS('http://www.w3.org/2000/svg','svg');
+    icon.setAttribute('class','icon');
+    const use = document.createElementNS('http://www.w3.org/2000/svg','use');
+    use.setAttribute('href','#i-arrow'); icon.append(use);
+    button.append(copy, icon); button.addEventListener('click', () => openPattern(p));
+    $('library-list').append(button);
+  });
+  if (!matches.length) $('library-list').append(el('p','','No matching patterns.'));
+}
+function renderFilters() {
+  $('filters').replaceChildren();
+  ['All', ...new Set(catalog.map(p => p.group))].forEach(group => {
+    const b = el('button','filter' + (group === filter ? ' active' : ''),group);
+    b.type = 'button'; b.setAttribute('aria-pressed',String(group === filter));
+    b.addEventListener('click', () => { filter = group; renderFilters(); renderLibrary(); });
+    $('filters').append(b);
+  });
+}
+$('search').addEventListener('input', renderLibrary);
+$('close-dialog').addEventListener('click', () => $('pattern-dialog').close());
+fetch('/api/catalog').then(r => r.json()).then(data => {
+  catalog = data; renderFilters(); renderLibrary();
+}).catch(() => { $('library-list').append(el('p','','The pattern library could not be loaded.')); });
+const examples = [
+  'A timer that resets can pressure you into buying before you compare prices.',
+  'Shipping protection adds $4.99 unless you notice the checked box.',
+  'The opt-out makes declining protection sound reckless.'
+];
+function inspectExample(index) {
+  document.querySelectorAll('[data-demo]').forEach(button => {
+    const active = button.dataset.demo === index;
+    button.classList.toggle('hot', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+  $('hint').textContent = examples[index] || 'Select a flag to inspect the pattern';
+  $('reset-demo').hidden = index === null;
+}
+document.querySelectorAll('[data-demo]').forEach(button => {
+  button.addEventListener('click', () => inspectExample(button.classList.contains('hot') ? null : button.dataset.demo));
+});
+$('reset-demo').onclick = () => inspectExample(null);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+let remaining = 299;
+setInterval(() => {
+  if (reduced.matches || document.hidden) return;
+  remaining = remaining ? remaining - 1 : 299;
+  $('timer').textContent = '0' + Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2,'0');
+},1000);
+const paper = document.querySelector('.paper');
+window.addEventListener('scroll', () => {
+  paper.style.setProperty('--dy', reduced.matches ? '0px' : Math.min(scrollY * .035,14) + 'px');
+},{passive:true});
+const reveal = new IntersectionObserver(entries => {
+  entries.forEach(({target,isIntersecting}) => {
+    if (!isIntersecting) return;
+    if (!reduced.matches) target.animate([{opacity:0,transform:'translateY(18px)'},{opacity:1,transform:'none'}],{duration:520,easing:'ease-out'});
+    reveal.unobserve(target);
+  });
+});
+document.querySelectorAll('.section-heading,.workspace,.section-intro,.steps article,.library-heading,.privacy-section').forEach(node => reveal.observe(node));
+function switchMode(next) {
+  if (busy) return;
+  clearFile(); mode = next; qrMode = next === 'qr';
+  document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.mode === next)));
+  $('url-form').hidden = next !== 'website';
+  $('dropzone').hidden = next === 'website';
+  $('sample').hidden = next !== 'screenshot';
+  $('drop-title').textContent = next === 'qr' ? 'Drop your QR image here' : 'Drop your screenshot here';
+}
+async function fetchWithTimeout(url, options = {}, timeoutMs = 12000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {...options, signal:controller.signal});
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error('The scanner stopped responding to a request. Check the app terminal and try again.');
+    throw error;
+  } finally { clearTimeout(timer); }
+}
+document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => switchMode(b.dataset.mode)));
+  $('website-cta').addEventListener('click', () => {
+    switchMode('website');
+    $('detector').scrollIntoView({behavior:'smooth', block:'start'});
+    $('url-input').focus({preventScroll:true});
+  });
+$('url-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (busy) return;
+  setBusy(true); $('results').hidden = true; report = null; message('Submitting URL for validation…');
+  const scanDeadline = Date.now() + 5 * 60 * 1000;
+  try {
+    const response = await fetchWithTimeout('/api/url/scan', {method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({url:$('url-input').value.trim()})});
+    const job = await response.json();
+    if (!response.ok) throw new Error(job.error || 'Unable to start scan.');
+    while (Date.now() < scanDeadline) {
+      const status = await fetchWithTimeout('/api/jobs/' + encodeURIComponent(job.job_id));
+      const data = await status.json();
+      if (!status.ok || data.status === 'failed') throw new Error(data.error || 'Scan failed.');
+      message(data.pages_scanned !== undefined
+        ? `${data.stage} · ${data.pages_scanned} scanned / ${data.pages_discovered || 0} discovered`
+        : data.stage);
+      if (data.status === 'complete') {
+        report = data.report; renderReport(report); message('Website report ready.'); break;
+      }
+      await new Promise(resolve => setTimeout(resolve, 1000));
+    }
+    throw new Error('This scan exceeded five minutes. It may still be finishing in the background; check the app terminal before submitting it again.');
+  } catch (err) { message(err.message || 'Could not reach the scanner.'); }
+  finally { setBusy(false); }
+});
+$('save-report').addEventListener('click', async () => {
+  if (!report?.report_id) return;
+  $('save-report').disabled = true;
+  try {
+    const r = await fetch('/api/history', {method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({report_id:report.report_id})});
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    $('save-report').textContent = 'Saved to history'; loadHistory();
+  } catch (err) { $('save-report').disabled = false; message(err.message || 'Could not save report.'); }
+});
+async function loadHistory() {
+  const list = $('history-list');
+  try {
+    const r = await fetch('/api/history'); if (!r.ok) throw new Error();
+    const rows = await r.json(); list.replaceChildren();
+    if (!rows.length) list.append(el('p','','No saved scans yet.'));
+    rows.forEach(row => {
+      const line = el('div','history-row');
+      line.append(el('b','',row.scan_type), el('span','',new Date(row.scan_date).toLocaleString()), el('span','',row.risk));
+      const open = el('button','browse','Open report');
+      open.onclick = async () => {
+        try {
+          const response = await fetch('/api/history/' + encodeURIComponent(row.id));
+          if (!response.ok) throw new Error('Report unavailable.');
+          report = await response.json(); renderReport(report, true);
+        } catch (err) { message(err.message); }
+      };
+      const remove = el('button','subtle','Delete');
+      remove.onclick = async () => {
+        if (!confirm('Delete this saved report?')) return;
+        const response = await fetch('/api/history/' + encodeURIComponent(row.id), {method:'DELETE'});
+        if (response.ok) loadHistory(); else message('Could not delete report.');
+      };
+      line.append(open, remove); list.append(line);
+    });
+  } catch { list.replaceChildren(el('p','','History could not be loaded.')); }
+}
+loadHistory();
+

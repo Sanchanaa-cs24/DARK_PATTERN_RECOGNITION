@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "manifest_created_utc": "2026-12-15T18:31:07+00:00",
+  "runtime": {
+    "scikit-learn": "1.10.0",
+    "numpy": "2.5.5",
+    "opencv-python-headless": "5.1.0.95",
+    "playwright": "1.66.0"
+  },
+  "artifacts": {
+    "text_model.joblib": "1107ec0ca2542e86bb3d1aa2756614913f7bfaf0ba8d8a7cd39251babc908edb",
+    "visual_model.joblib": "93bd25f33f548d10c9636f5bf0bc6f370934b79c2dec3daeb29a5130c5b8f2ef"
+  },
+  "training_reports": [
+    "text_metrics.json",
+    "visual_metrics.json"
+  ]
+}

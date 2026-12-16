@@ -1,0 +1,191 @@
+import io
+import logging
+import os
+import subprocess
+import threading
+from pathlib import Path
+
+import joblib
+import numpy as np
+from flask import Flask, Request, jsonify, render_template, request
+from PIL import Image, ImageOps, UnidentifiedImageError
+from werkzeug.exceptions import RequestEntityTooLarge
+
+from catalog import public_catalog
+from detector import analyze
+import jobs
+import reports
+from url_security import UnsafeURL, destination_preview, parse_url
+from website import scan_website
+from vision import ocr_image, ocr_lines, prepare_image, qr_values
+
+ROOT = Path(__file__).resolve().parent
+logging.basicConfig(level=os.environ.get("DARK_PATTERN_LOG_LEVEL", "INFO").upper())
+Image.MAX_IMAGE_PIXELS = 20_000_000
+app = Flask(__name__)
+class MemoryUploadRequest(Request):
+    def _get_file_stream(self, total_content_length, content_type, filename=None, content_length=None):
+        return io.BytesIO()
+
+
+app.request_class = MemoryUploadRequest
+app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
+app.config["TRUSTED_HOSTS"] = ["localhost", "127.0.0.1", "[::1]"]
+app.json.sort_keys = False
+slots = threading.BoundedSemaphore(2)
+model = joblib.load(ROOT / "models/text_model.joblib")
+visual_model = joblib.load(ROOT / "models/visual_model.joblib")
+
+
+@app.get("/")
+def home():
+    return render_template("index.html")
+
+
+@app.get("/api/catalog")
+def catalog():
+    return jsonify(public_catalog())
+
+
+@app.get("/api/health")
+def health():
+    return jsonify(status="ready", model="local text and visual classifiers", ocr="local English",
+                   website_scanner="Playwright Chromium")
+
+
+@app.before_request
+def same_origin_writes():
+    if request.method in {"POST", "DELETE", "PUT", "PATCH"}:
+        origin = request.headers.get("Origin")
+        if origin and origin.rstrip("/") != request.host_url.rstrip("/"):
+            return jsonify(error="Cross-origin requests are not allowed."), 403
+
+
+@app.get("/api/models")
+def model_info():
+    import json
+    return jsonify(text=json.loads((ROOT / "models/text_metrics.json").read_text(encoding="utf-8")),
+                   visual=json.loads((ROOT / "models/visual_metrics.json").read_text(encoding="utf-8")),
+                   manifest=json.loads((ROOT / "models/manifest.json").read_text(encoding="utf-8"))
+                   if (ROOT / "models/manifest.json").exists() else None,
+                   website="Shared calibrated text classifier on DOM text; visual model on rendered screenshots.")
+
+
+@app.errorhandler(RequestEntityTooLarge)
+def too_large(_):
+    return jsonify(error="Image exceeds the 10 MB limit."), 413
+
+
+@app.post("/api/analyze")
+@app.post("/api/screenshot")
+@app.post("/api/qr")
+def analyze_upload():
+    upload = request.files.get("image")
+    if not upload or not upload.filename:
+        return jsonify(error="Choose an image to analyze."), 400
+    try:
+        with Image.open(upload.stream) as image:
+            if image.format not in {"PNG", "JPEG", "WEBP"}:
+                return jsonify(error="Use a PNG, JPG or WebP image."), 400
+            if image.width * image.height > Image.MAX_IMAGE_PIXELS:
+                return jsonify(error="Image exceeds the 20 megapixel limit."), 400
+            rgb = np.array(ImageOps.exif_transpose(image).convert("RGB"))
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
+        return jsonify(error="This image could not be read safely."), 400
+    rgb = prepare_image(rgb)
+    if not slots.acquire(blocking=False):
+        return jsonify(error="The detector is busy. Please try again shortly."), 503
+    try:
+        codes = qr_values(rgb)
+        if request.path == "/api/qr":
+            result = {"findings": [], "unassessed": [], "text_lines": 0}
+            return jsonify(reports.remember(add_codes(result, codes, rgb), "QR"))
+        buf = io.BytesIO()
+        Image.fromarray(ocr_image(rgb)).save(buf, format="PNG")
+        proc = subprocess.run(["node", str(ROOT / "ocr.cjs")], input=buf.getvalue(),
+                              capture_output=True, timeout=75, cwd=ROOT, check=False)
+        if proc.returncode:
+            app.logger.error("Local OCR failed (exit %s)", proc.returncode)
+            return jsonify(error="Local OCR failed. Check the Node.js dependencies."), 503
+        import json
+        data = json.loads(proc.stdout)
+        lines = ocr_lines(data.get("tsv"))
+        result = analyze(rgb, lines, model, codes, visual_model)
+        result["text_lines"] = len(lines)
+        result["ocr_language"] = "English"
+        return jsonify(reports.remember(add_codes(result, codes, rgb), "Screenshot"))
+    except subprocess.TimeoutExpired:
+        return jsonify(error="OCR timed out. Try a smaller screenshot."), 504
+    except (ValueError, OSError):
+        app.logger.exception("Local analysis failed")
+        return jsonify(error="Analysis failed. Check the local installation."), 503
+    finally:
+        slots.release()
+
+
+def add_codes(result, codes, rgb):
+    import re
+    height, width = rgb.shape[:2]
+    result.update({"width": width, "height": height, "qr_codes": []})
+    for q in codes:
+        x, y, w, h = q["box"]
+        text = q["text"]
+        if re.match(r"^www\.", text, re.I):
+            destination = destination_preview("https://" + text)
+            destination["note"] += " HTTPS was assumed for this www address."
+        else:
+            destination = destination_preview(text) if re.match(r"^[a-z][a-z0-9+.-]*:", text, re.I) else None
+        result["qr_codes"].append({"text": text, "destination": destination,
+                                  "box": [x/width, y/height, w/width, h/height]})
+    return result
+
+
+@app.post("/api/url/scan")
+def url_scan():
+    data = request.get_json(silent=True) or {}
+    try:
+        url = parse_url(data.get("url"))
+    except (UnsafeURL, AttributeError) as exc:
+        return jsonify(error=str(exc) if isinstance(exc, UnsafeURL) else "Provide a URL."), 400
+    key = jobs.start(url, lambda target, progress: scan_website(target, model, visual_model, progress))
+    if not key:
+        return jsonify(error="Two website scans are already running. Try again shortly."), 503
+    return jsonify(job_id=key), 202
+
+
+@app.get("/api/jobs/<key>")
+def job_status(key):
+    job = jobs.get(key)
+    return (jsonify(job), 200) if job else (jsonify(error="Scan job not found."), 404)
+
+
+@app.get("/api/history")
+def history_list():
+    return jsonify(reports.list_history())
+
+
+@app.post("/api/history")
+def history_save():
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict) or not isinstance(data.get("report_id"), str):
+        return jsonify(error="Provide a report ID."), 400
+    if not reports.save(data["report_id"]):
+        return jsonify(error="Report expired or unavailable."), 404
+    return jsonify(saved=True), 201
+
+
+@app.get("/api/history/<key>")
+def history_get(key):
+    report = reports.get_history(key)
+    return (jsonify(report), 200) if report else (jsonify(error="Report not found."), 404)
+
+
+@app.delete("/api/history/<key>")
+def history_delete(key):
+    if not reports.delete_history(key):
+        return jsonify(error="Report not found."), 404
+    return jsonify(deleted=True)
+
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=int(os.environ.get("PORT", "5000")), threaded=True)

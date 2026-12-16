@@ -1,0 +1,169 @@
+{
+  "selected": "linear_svm",
+  "selection_metric": "validation macro F1",
+  "dataset_sha256": "bd7bc7d93f5bf08591b10886d7aa3a7ba8ac266f5ce8206c00cd4daf7868508a",
+  "seed": 42,
+  "split": "page_id grouped stratified folds; exact text deduplicated",
+  "counts": {
+    "train": 1328,
+    "validation": 443,
+    "test": 444
+  },
+  "validation": {
+    "logistic_regression": {
+      "accuracy": 0.9300225733634312,
+      "macro_precision": 0.9133148620715857,
+      "macro_recall": 0.9047223158867533,
+      "macro_f1": 0.9083922235809757,
+      "labels": [
+        "Misdirection",
+        "Not Dark Pattern",
+        "Scarcity",
+        "Social Proof",
+        "Urgency"
+      ],
+      "confusion_matrix": [
+        [
+          27,
+          8,
+          0,
+          1,
+          0
+        ],
+        [
+          7,
+          221,
+          0,
+          5,
+          1
+        ],
+        [
+          0,
+          4,
+          66,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          0,
+          61,
+          0
+        ],
+        [
+          1,
+          1,
+          2,
+          0,
+          37
+        ]
+      ]
+    },
+    "linear_svm": {
+      "accuracy": 0.9367945823927766,
+      "macro_precision": 0.9216828778955349,
+      "macro_recall": 0.9133122083790848,
+      "macro_f1": 0.9170554888711632,
+      "labels": [
+        "Misdirection",
+        "Not Dark Pattern",
+        "Scarcity",
+        "Social Proof",
+        "Urgency"
+      ],
+      "confusion_matrix": [
+        [
+          27,
+          8,
+          0,
+          1,
+          0
+        ],
+        [
+          6,
+          222,
+          1,
+          4,
+          1
+        ],
+        [
+          0,
+          3,
+          67,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          0,
+          61,
+          0
+        ],
+        [
+          1,
+          1,
+          1,
+          0,
+          38
+        ]
+      ]
+    }
+  },
+  "test": {
+    "accuracy": 0.963963963963964,
+    "macro_precision": 0.9758464827493155,
+    "macro_recall": 0.9360778313568014,
+    "macro_f1": 0.9532968612665009,
+    "labels": [
+      "Misdirection",
+      "Not Dark Pattern",
+      "Scarcity",
+      "Social Proof",
+      "Urgency"
+    ],
+    "confusion_matrix": [
+      [
+        28,
+        9,
+        0,
+        0,
+        0
+      ],
+      [
+        1,
+        230,
+        0,
+        2,
+        0
+      ],
+      [
+        0,
+        0,
+        70,
+        0,
+        0
+      ],
+      [
+        0,
+        4,
+        0,
+        59,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        41
+      ]
+    ]
+  },
+  "excluded_categories": [
+    "Obstruction",
+    "Sneaking",
+    "Forced Action"
+  ]
+}

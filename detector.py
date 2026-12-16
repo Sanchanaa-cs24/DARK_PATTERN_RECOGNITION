@@ -1,0 +1,155 @@
+"""Model-led screening with explicit limits on what a screenshot can establish."""
+import re
+
+from catalog import CAPABILITIES, CATALOG
+from vision import choice_regions, screen_vector, visual_features
+
+MODEL_MAP = {"Urgency": "False Urgency",
+             "Social Proof": "Social Proof Manipulation", "Misdirection": "Misdirection"}
+FLOW_LIMITS = {"Roach Motel", "Bait and Switch", "Obstruction", "Sneaking", "Hidden Costs"}
+
+
+def matches(pattern, text):
+    return bool(re.search(pattern, text, re.I))
+
+
+def contextual_categories(text):
+    """Secondary contextual cues. These do not establish deceptive intent."""
+    checks = {
+        "Confirmshaming": (r"\b(no|decline|skip|not|rather)\b", r"\b(hate|love|miss out|lose|care|savings|save money|full price|waste)\b"),
+        "Hidden Costs": (r"\b(fee|fees|charge|charges|surcharge|shipping)\b", r"\b(extra|additional|added|total|service|handling|tax)\b"),
+        "Forced Continuity": (r"\b(trial|free|introductory)\b", r"\b(renew|renewal|automatically|per month|monthly|billed)\b"),
+        "Subscription Traps": (r"\b(free trial|trial period)\b", r"\b(auto.?renew\w*|automatically|renewal|billed monthly)\b"),
+        "Privacy Zuckering": (r"\b(share|access|allow|permission|collect)\b", r"\b(contacts|location|personal|data|photos|tracking)\b"),
+        "Trick Questions": (r"\b(do not|don't|not to|unless)\b", r"\b(agree|consent|opt out|unsubscribe|receive)\b"),
+        "False Urgency": (r"\b(ends?|expires?|deadline|hurry|remaining)\b|\b\d{1,2}:\d{2}\b", r"\b(today|now|time|minutes?|hours?|offer|sale|left|limited)\b|\b\d{1,2}:\d{2}\b"),
+    }
+    return [name for name, (a, b) in checks.items() if matches(a, text) and matches(b, text)]
+
+
+def candidate_lines(lines):
+    for i, line in enumerate(lines):
+        if len(re.findall(r"\w+", line["text"])) < 2:
+            continue
+        yield line["text"], line["box"]
+        # Adjacent lines can form a sentence split by OCR.
+        if i + 1 < len(lines):
+            other = lines[i + 1]
+            x, y, w, h = line["box"]
+            a, b, c, d = other["box"]
+            if 0 <= b - (y + h) <= 2 * max(h, d) and abs(a - x) < max(4 * h, 30):
+                left, top = min(x, a), min(y, b)
+                right, bottom = max(x + w, a + c), max(y + h, b + d)
+                yield line["text"] + " " + other["text"], [left, top, right - left, bottom - top]
+
+
+def analyze(rgb, lines, model, qr, visual_model=None):
+    height, width = rgb.shape[:2]
+    labels = list(model.classes_)
+    candidates = list(candidate_lines(lines))
+    # A decoded QR is treated as text only. No destination is opened.
+    for code in qr:
+        if not matches(r"^(https?://|www\.|mailto:|tel:)", code["text"]):
+            candidates.append((code["text"], code["box"]))
+    findings, observations = [], []
+    max_dark = 0.0
+    for start in range(0, len(candidates), 128):
+        batch = candidates[start:start + 128]
+        probabilities = model.predict_proba([t for t, _ in batch])
+        for (text, box), probs in zip(batch, probabilities):
+            scores = dict(zip(labels, map(float, probs)))
+            dark = 1 - scores.get("Not Dark Pattern", 0)
+            max_dark = max(max_dark, dark)
+            best = max(scores, key=scores.get)
+            if best == "Scarcity" and scores[best] >= .70:
+                x, y, w, h = box
+                observations.append({"kind": "Scarcity claim", "text": text[:300],
+                    "score": round(scores[best], 3), "source": "Text model",
+                    "box": [x/width, y/height, w/width, h/height]})
+            if len(re.findall(r"\w+", text)) < 3:
+                continue
+            if dark < 0.40:
+                # The snippet model may be out of domain for a clear interface cue.
+                # Keep this evidence separate and never assign it an ML score.
+                for category in contextual_categories(text):
+                    findings.append({"category": category, "status": "Potential",
+                        "severity": CATALOG[category][3], "text": text[:300], "box": box,
+                        "score": None, "reason": "Contextual wording suggests a review. " + CATALOG[category][1],
+                        "advice": CATALOG[category][2], "visual": {},
+                        "source": "Contextual rule", "score_type": "none"})
+                continue
+            visual = visual_features(rgb, box)
+            contextual = set(contextual_categories(text))
+            categories = list(contextual)
+            if best in MODEL_MAP and scores[best] >= 0.58:
+                categories.append(MODEL_MAP[best])
+            for category in set(categories):
+                severity = CATALOG[category][3]
+                reason = CATALOG[category][1]
+                status = "Potential"
+                if category == "Misdirection":
+                    status = "Visible signal"
+                if category == "False Urgency":
+                    reason = "Time pressure is visible. Its authenticity requires checking the deadline or timer over time."
+                score = dark
+                findings.append({"category": category, "status": status, "severity": severity,
+                    "text": text[:300], "box": box, "score": round(score, 3),
+                    "reason": reason, "advice": CATALOG[category][2], "visual": visual,
+                    "source": "Text model + contextual rule" if category in contextual else "Text model",
+                    "prediction": best, "score_type": "calibrated_text_signal"})
+
+    # Compare the visual weight of explicit choice labels using measured regions.
+    accept = [v for v in lines if matches(r"^(accept all|allow all|agree|yes,? (accept|allow))\b", v["text"])]
+    decline = [v for v in lines if matches(r"^(reject all|decline|deny|do not accept|no thanks|manage (options|settings))\b", v["text"])]
+    choices = accept + decline
+    surrounds = choice_regions(rgb, [v["box"] for v in choices]) if accept and decline else []
+    for ai, a in enumerate(accept):
+        for di, d in enumerate(decline):
+            av, dv = visual_features(rgb, a["box"]), visual_features(rgb, d["box"])
+            ay, dy = a["box"][1], d["box"][1]
+            if abs(ay - dy) > height * .3:
+                continue
+            ar, dr = surrounds[ai], surrounds[len(accept) + di]
+            if not ar or not dr or ar[2] * ar[3] < 2 * dr[2] * dr[3]:
+                continue
+            findings.append({"category": "Visual Interference", "status": "Visible signal",
+                "severity": CATALOG["Visual Interference"][3], "text": a["text"] + " / " + d["text"],
+                "box": list(dr), "score": None,
+                "reason": "The measured rectangular surround of the accept control is at least twice the area of the decline control.",
+                "advice": CATALOG["Visual Interference"][2], "visual": dv,
+                "source": "Layout rule", "score_type": "none"})
+    if visual_model and max_dark >= .40:
+        probs = visual_model["model"].predict_proba(screen_vector(rgb).reshape(1, -1))[0]
+        existing = {f["category"] for f in findings}
+        for name, probability, threshold in zip(visual_model["names"], probs, visual_model["thresholds"]):
+            if probability >= threshold and name not in existing:
+                findings.append({"category": name, "status": "Potential",
+                    "severity": CATALOG[name][3], "text": "Whole-screen visual similarity",
+                    "box": [0, 0, width, height], "score": round(float(probability), 3),
+                    "reason": "The whole-screen visual model found a resemblance to annotated examples. It cannot localize or verify the pattern.",
+                    "advice": CATALOG[name][2], "visual": {}, "source": "Whole-screen visual model",
+                    "score_type": "uncalibrated_visual_score"})
+    # Prefer the highest-scoring non-overlapping evidence for each category.
+    unique = []
+    for f in sorted(findings, key=lambda v: v["score"] if v["score"] is not None else -1, reverse=True):
+        x, y, w, h = f["box"]
+        duplicate = False
+        for old in unique:
+            a, b, c, d = old["box"]
+            overlap = max(0, min(x+w, a+c)-max(x, a)) * max(0, min(y+h, b+d)-max(y, b))
+            if old["category"] == f["category"] and overlap / max(1, min(w*h, c*d)) > .45:
+                duplicate = True
+                break
+        if not duplicate:
+            unique.append(f)
+        if len(unique) >= 12:
+            break
+    for f in unique:
+        x, y, w, h = f["box"]
+        f["box"] = [round(x/width, 5), round(y/height, 5), round(w/width, 5), round(h/height, 5)]
+    assessed = {f["category"] for f in unique}
+    unavailable = [{"category": c, "status": "Cannot determine", "reason": "Compare screens or actions to verify this pattern."
+                    if c in FLOW_LIMITS else CAPABILITIES[c][0] if CAPABILITIES[c][0] == "Unsupported"
+                    else "No sufficient evidence in this image."}
+                   for c in CATALOG if c not in assessed]
+    return {"findings": unique, "unassessed": unavailable, "observations": observations[:8]}

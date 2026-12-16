@@ -1,0 +1,9 @@
+.venv/
+node_modules/
+__pycache__/
+.pytest_cache/
+*.pyc
+data/raw/
+instance/
+.browser-cache/
+.taste-skill/

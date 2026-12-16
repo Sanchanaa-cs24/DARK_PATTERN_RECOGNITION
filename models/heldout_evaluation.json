@@ -1,0 +1,155 @@
+{
+  "text": {
+    "count": 444,
+    "accuracy": 0.963963963963964,
+    "log_loss": 0.13693303234248969,
+    "multiclass_brier": 0.057115588960649055,
+    "confusion_matrix": [
+      [
+        28,
+        9,
+        0,
+        0,
+        0
+      ],
+      [
+        1,
+        230,
+        0,
+        2,
+        0
+      ],
+      [
+        0,
+        0,
+        70,
+        0,
+        0
+      ],
+      [
+        0,
+        4,
+        0,
+        59,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        41
+      ]
+    ],
+    "per_class": {
+      "Misdirection": {
+        "precision": 0.9655172413793104,
+        "recall": 0.7567567567567568,
+        "f1": 0.8484848484848485
+      },
+      "Not Dark Pattern": {
+        "precision": 0.9465020576131687,
+        "recall": 0.9871244635193133,
+        "f1": 0.9663865546218487
+      },
+      "Scarcity": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "Social Proof": {
+        "precision": 0.9672131147540983,
+        "recall": 0.9365079365079365,
+        "f1": 0.9516129032258065
+      },
+      "Urgency": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      }
+    }
+  },
+  "visual": {
+    "exact_match_accuracy": 0.5943396226415094,
+    "macro_precision": 0.36453900709219855,
+    "macro_recall": 0.3734902213625618,
+    "macro_f1": 0.36676104053236536,
+    "per_class": {
+      "False Urgency": {
+        "precision": 0.5,
+        "recall": 0.6363636363636364,
+        "f1": 0.56,
+        "confusion_matrix": [
+          [
+            300,
+            7
+          ],
+          [
+            4,
+            7
+          ]
+        ]
+      },
+      "Visual Interference": {
+        "precision": 0.5,
+        "recall": 0.425531914893617,
+        "f1": 0.45977011494252873,
+        "confusion_matrix": [
+          [
+            251,
+            20
+          ],
+          [
+            27,
+            20
+          ]
+        ]
+      },
+      "Misdirection": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "confusion_matrix": [
+          [
+            304,
+            0
+          ],
+          [
+            14,
+            0
+          ]
+        ]
+      },
+      "Privacy Zuckering": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "confusion_matrix": [
+          [
+            287,
+            0
+          ],
+          [
+            31,
+            0
+          ]
+        ]
+      },
+      "Obstruction": {
+        "precision": 0.8226950354609929,
+        "recall": 0.8055555555555556,
+        "f1": 0.8140350877192982,
+        "confusion_matrix": [
+          [
+            149,
+            25
+          ],
+          [
+            28,
+            116
+          ]
+        ]
+      }
+    }
+  }
+}

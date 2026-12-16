@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f5ef">
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='mark.svg') }}">
+  <title>Dark Pattern Detector</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script defer src="{{ url_for('static', filename='app.js') }}"></script>
+</head>
+<body>
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="i-mark" viewBox="0 0 48 40"><path fill="none" stroke="currentColor" stroke-width="3" d="M2 12V2h10m24 0h10v10M2 28v10h10m24 0h10V28"/><path fill="currentColor" d="M3 20Q24 -6 45 20Q24 46 3 20"/><circle fill="#baff39" cx="24" cy="20" r="9"/><circle cx="24" cy="20" r="5"/></symbol>
+  <symbol id="i-qr" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h4v4m-7 0h2m5-7h-1"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></symbol>
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M3 12h18"/></symbol>
+  <symbol id="i-text" viewBox="0 0 24 24"><path d="M4 5h16M4 10h16M4 15h10M4 20h8"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="m12 2 8 3v6c0 5-3 8-8 11-5-3-8-6-8-11V5zM9 12l2 2 4-5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 21h20zM12 9v5m0 3v1"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="2"/><path d="m3 17 6-6 4 4 3-3 5 5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></symbol>
+</svg>
+<header class="site-header">
+  <div class="header-inner wrap">
+    <a class="brand" href="#top" aria-label="Dark Pattern Detector home">
+      <svg class="brand-mark"><use href="#i-mark"/></svg>
+      <span>Dark Pattern<br><strong>Detector</strong></span>
+    </a>
+    <nav aria-label="Main navigation">
+      <a href="#detector">Scanner</a>
+      <a href="#library">Pattern library</a>
+      <a href="#how">How it works</a>
+      <a href="#history">History</a>
+      <a href="#privacy">Privacy</a>
+    </nav>
+    <a class="header-cta" href="#detector">Start scanning <svg class="icon"><use href="#i-arrow"/></svg></a>
+  </div>
+</header>
+<main id="top">
+  <section class="hero wrap" aria-labelledby="hero-title">
+    <div class="hero-copy">
+      <h1 id="hero-title"><span>THE INTERNET</span> <span>ISN'T ALWAYS</span> <span>PLAYING <i>FAIR.</i></span></h1>
+      <p>Some websites are designed to influence your decisions without you even noticing. Let's uncover what's hiding in plain sight.</p>
+      <div class="hero-actions">
+        <a class="primary" href="#detector"><svg class="icon"><use href="#i-scan"/></svg> Scan a screenshot <svg class="icon"><use href="#i-arrow"/></svg></a>
+        <button id="website-cta" class="secondary" type="button">Scan a website URL <svg class="icon"><use href="#i-arrow"/></svg></button>
+      </div>
+    </div>
+    <div class="demo" aria-label="Interactive checkout example">
+      <div class="paper">
+        <div class="bar"><span>&#9679; &#9679; &#9679;</span> checkout.store <b>&#215;</b></div>
+        <div class="order">
+          <strong>Your cart <small>(1)</small></strong>
+          <div class="item"><img src="/static/headphones.jpg" alt="Headphones"><div><b>Studio Headphones</b><small>Over-ear &nbsp; / &nbsp; Qty 1</small></div><b>$149</b></div>
+          <button class="trap urgent" data-demo="0"><span>&#9719;</span> Cart reserved for <b id="timer">04:59</b></button>
+          <button class="trap extra" data-demo="1"><span>&#10003;</span> Add shipping protection <b>+$4.99</b></button>
+          <div class="pay">Checkout &nbsp; &#8594;</div>
+          <button class="trap shame" data-demo="2">No thanks, I like taking risks</button>
+        </div>
+      </div>
+      <button class="flag first" data-demo="0"><i>!</i> False urgency</button>
+      <button class="flag second" data-demo="1"><i>!</i> Preselection</button>
+      <button class="flag third" data-demo="2"><i>!</i> Confirmshaming</button>
+      <div class="demo-info"><span id="hint" aria-live="polite">Select a flag to inspect the pattern</span><button id="reset-demo" hidden aria-label="Close explanation">&#215;</button></div>
+    </div>
+  </section>
+  <div class="band" aria-hidden="true"><div><span>False urgency</span><span>Hidden costs</span><span>Confirmshaming</span><span>Sneak into basket</span><span>Forced action</span><span>Misdirection</span><span>Social proof</span><span>False urgency</span><span>Hidden costs</span><span>Confirmshaming</span><span>Sneak into basket</span><span>Forced action</span><span>Misdirection</span><span>Social proof</span></div></div>
+
+  <section id="detector" class="detector-section" aria-labelledby="detector-title">
+    <div class="wrap">
+      <div class="section-heading">
+        <div><div class="eyebrow"><span class="eyebrow-line"></span> Scanner</div><h2 id="detector-title">Scan an interface</h2></div>
+        <span class="local-badge"><svg class="icon"><use href="#i-shield"/></svg> Server processing</span>
+      </div>
+      <div class="workspace">
+        <div class="scan-tabs" role="tablist" aria-label="Scan method">
+          <button type="button" role="tab" data-mode="screenshot" aria-selected="true">Screenshot Scan</button>
+          <button type="button" role="tab" data-mode="website" aria-selected="false">Website URL Scan</button>
+          <button type="button" role="tab" data-mode="qr" aria-selected="false">QR Code Scan</button>
+        </div>
+        <form id="url-form" class="url-form" hidden>
+          <label for="url-input">Public website URL</label>
+          <div class="url-row"><input id="url-input" type="text" inputmode="url" placeholder="example.com or https://example.com" required maxlength="2048" autocomplete="url">
+          <button id="url-run" class="primary" type="submit">Scan website <svg class="icon"><use href="#i-arrow"/></svg></button></div>
+            <p>Inspects up to 50 public pages up to three links deep. No forms, purchases or sign-ins are submitted.</p>
+        </form>
+        <div id="dropzone" class="dropzone">
+          <span class="upload-icon"><svg class="icon"><use href="#i-upload"/></svg></span>
+          <div class="drop-copy"><b id="drop-title">Drop your screenshot here</b><span>PNG, JPG or WebP · up to 10 MB</span></div>
+          <label class="browse" for="file-input">Browse files</label>
+          <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only">
+        </div>
+        <div id="selection" class="selection" hidden>
+          <img id="thumb" alt="Selected screenshot preview">
+          <div class="selected-info"><b id="filename"></b><span id="filesize"></span></div>
+          <button id="clear" class="subtle" type="button">Remove</button>
+          <button id="run" class="primary" type="button">Analyze image <svg class="icon"><use href="#i-arrow"/></svg></button>
+        </div>
+        <div class="workspace-footer"><span><svg class="icon"><use href="#i-shield"/></svg> Images are processed on the app server.</span><button id="sample" class="text-button" type="button">Try a sample <span aria-hidden="true">→</span></button></div>
+        <p id="message" class="message" role="status" aria-live="polite"></p>
+      </div>
+      <section id="results" class="results" hidden aria-labelledby="results-title">
+        <div class="results-heading"><div><div class="eyebrow"><span class="eyebrow-line"></span> Analysis complete</div><h2 id="results-title">Evidence report</h2></div><div class="report-actions"><button id="save-report" class="browse" type="button">Save to history</button><button id="download" class="browse" type="button">Download JSON</button></div></div>
+        <div id="report-overview" class="report-overview"></div>
+        <div id="report-meta" class="report-meta"></div>
+        <p id="summary" class="summary"></p>
+        <div class="report-grid">
+          <div class="image-panel" id="image-panel"><div class="panel-label">Screenshot evidence</div><select id="page-select" aria-label="Evidence page" hidden></select><div class="image-stage"><img id="report-image" alt="Analyzed screenshot"><div id="overlays"></div></div><p>Select a finding to highlight its evidence.</p></div>
+          <div><div id="findings"></div><div id="qr-results"></div></div>
+        </div>
+        <details class="limits"><summary>Patterns without sufficient evidence</summary><div id="unassessed"></div></details>
+      </section>
+    </div>
+  </section>
+
+  <section id="history" class="content-section wrap">
+    <div class="section-intro"><div class="eyebrow"><span class="eyebrow-line"></span> Local records</div><h2>Scan history</h2><p>Reports are saved only when you choose Save to history. Images and QR payloads are excluded.</p></div>
+    <div id="history-list" class="history-list"></div>
+  </section>
+
+  <section id="how" class="content-section wrap">
+    <div class="section-intro"><div class="eyebrow"><span class="eyebrow-line"></span> The process</div><h2>From screenshot to evidence</h2><p>Dark patterns are interface choices that can steer people into decisions they did not intend. The detector screens for clues and explains their limits.</p></div>
+    <div class="steps">
+      <article><span class="step-number">01</span><svg class="icon step-icon"><use href="#i-image"/></svg><h3>Read the screen</h3><p>Local OCR extracts visible text. OpenCV measures layout and checks for QR codes.</p></article>
+      <article><span class="step-number">02</span><svg class="icon step-icon"><use href="#i-scan"/></svg><h3>Screen for signals</h3><p>A trained text classifier scores language. Visual cues and context help identify what to review.</p></article>
+      <article><span class="step-number">03</span><svg class="icon step-icon"><use href="#i-text"/></svg><h3>Review the evidence</h3><p>Inspect highlighted regions, practical advice, and patterns that need more context.</p></article>
+    </div>
+  </section>
+  <section id="library" class="library-section">
+    <div class="wrap">
+      <div class="library-heading"><div><div class="eyebrow"><span class="eyebrow-line"></span> Reference guide</div><h2>Pattern library</h2><p>Explore the patterns and what to look for.</p></div>
+        <label class="search"><svg class="icon"><use href="#i-search"/></svg><input id="search" type="search" placeholder="Search patterns" aria-label="Search patterns"></label>
+      </div>
+      <div id="filters" class="filters" aria-label="Filter patterns"></div>
+      <div id="library-list" class="library-list"></div>
+    </div>
+  </section>
+  <section id="privacy" class="privacy-section wrap">
+    <span class="privacy-icon"><svg class="icon"><use href="#i-shield"/></svg></span>
+    <div><h2>Where your screenshot goes</h2><p>Analysis runs on the server hosting this app. In the default local setup, images are processed on your device in memory and are not saved. QR destinations are never opened automatically. Avoid uploading sensitive information to a shared deployment.</p></div>
+  </section>
+</main>
+<footer><div class="wrap footer-inner"><span>Dark Pattern Detector</span><span>Evidence-based screening · Human review recommended</span></div></footer>
+<dialog id="pattern-dialog"><div class="dialog-content"><button id="close-dialog" class="subtle close" type="button" aria-label="Close pattern details">Close ×</button><div id="dialog-body"></div></div></dialog>
+</body>
+</html>
