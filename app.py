@@ -170,7 +170,7 @@ def url_scan():
 @app.get("/api/jobs/<key>")
 def job_status(key):
     job = jobs.get(key)
-    return (jsonify(job), 200) if job else (jsonify(error="Scan job not found."), 404)
+    return (jsonify(job), 200) if job else (jsonify(error="The scan was interrupted before a report was saved. The backend may have restarted or the scan expired; wait for the scanner to recover and try again."), 404)
 
 
 @app.get("/api/history")

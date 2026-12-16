@@ -342,8 +342,29 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 90000) {
     return await fetch(url, {...options, signal:controller.signal});
   } catch (error) {
     if (controller.signal.aborted) throw new Error('The scanner stopped responding to a request. Check the app terminal and try again.');
+    if (error instanceof TypeError) throw new Error('The scan server connection failed before it returned a report. This is not a “no patterns” result. Wait a moment and try again.');
     throw error;
   } finally { clearTimeout(timer); }
+}
+async function fetchJobStatus(url) {
+  let lastError;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const response = await fetchWithTimeout(url, {}, 15000);
+      if ([502, 503, 504].includes(response.status) && attempt < 2) {
+        message(`Scan server is recovering; reconnecting (${attempt + 1}/2)…`);
+        await new Promise(resolve => setTimeout(resolve, 1200 * (attempt + 1)));
+        continue;
+      }
+      return response;
+    } catch (error) {
+      lastError = error;
+      if (attempt === 2) break;
+      message(`Scan connection interrupted; reconnecting (${attempt + 1}/2)…`);
+      await new Promise(resolve => setTimeout(resolve, 1200 * (attempt + 1)));
+    }
+  }
+  throw lastError || new Error('The scan server is unavailable. No result was produced. Try again shortly.');
 }
 document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => switchMode(b.dataset.mode)));
   $('website-cta').addEventListener('click', () => {
@@ -362,7 +383,7 @@ $('url-form').addEventListener('submit', async e => {
     const job = await response.json();
     if (!response.ok) throw new Error(job.error || 'Unable to start scan.');
     while (Date.now() < scanDeadline) {
-      const status = await fetchWithTimeout(apiUrl('/api/jobs/' + encodeURIComponent(job.job_id)));
+      const status = await fetchJobStatus(apiUrl('/api/jobs/' + encodeURIComponent(job.job_id)));
       const data = await status.json();
       if (!status.ok || data.status === 'failed') throw new Error(data.error || 'Scan failed.');
       message(data.pages_scanned !== undefined

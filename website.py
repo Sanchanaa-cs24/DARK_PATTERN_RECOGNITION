@@ -28,11 +28,11 @@ logger = logging.getLogger(__name__)
 if (ROOT / ".browser-cache").is_dir():
     os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(ROOT / ".browser-cache"))
 DOM_SCRIPT = (ROOT / "dom_extract.js").read_text(encoding="utf-8")
-MAX_PAGES = 50
-MAX_DEPTH = 3
-MAX_SECONDS = 180
-OCR_FALLBACK_STATE_LIMIT = 6
-OCR_FALLBACK_TIMEOUT = 15
+MAX_PAGES = 6
+MAX_DEPTH = 2
+MAX_SECONDS = 120
+OCR_FALLBACK_STATE_LIMIT = 3
+OCR_FALLBACK_TIMEOUT = 8
 VIEWPORT = {"width": 1280, "height": 900}
 BLOCK_PATH = re.compile(r"(^|[/_.-])(logout|log-out|signout|sign-out|login|log-in|signin|sign-in|delete|remove|purchase|pay|payment|subscribe|unsubscribe|checkout|confirm|submit|accept|cancel|reset)([/_.-]|$)", re.I)
 RELEVANT = re.compile(r"\b(pricing|prices|plans|products?|shop|subscriptions?|membership|privacy|cookies?|terms|help|faq|account)\b", re.I)
@@ -103,7 +103,7 @@ def _scan_limits():
             return default
     return (bounded("DARK_PATTERN_MAX_PAGES", MAX_PAGES, 1, MAX_PAGES),
             bounded("DARK_PATTERN_MAX_DEPTH", MAX_DEPTH, 0, MAX_DEPTH),
-            bounded("DARK_PATTERN_MAX_SECONDS", MAX_SECONDS, 30, 240))
+            bounded("DARK_PATTERN_MAX_SECONDS", MAX_SECONDS, 30, MAX_SECONDS))
 
 
 def _sitemap_urls(xml_text, base, cap=200):

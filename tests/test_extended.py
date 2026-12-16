@@ -59,7 +59,7 @@ def test_scan_limits_are_bounded(monkeypatch):
     monkeypatch.setenv("DARK_PATTERN_MAX_PAGES", "500")
     monkeypatch.setenv("DARK_PATTERN_MAX_DEPTH", "99")
     monkeypatch.setenv("DARK_PATTERN_MAX_SECONDS", "9999")
-    assert website._scan_limits() == (50, 3, 240)
+    assert website._scan_limits() == (6, 2, 120)
 
 
 def test_dns_rebinding_mixed_answers_are_blocked():
