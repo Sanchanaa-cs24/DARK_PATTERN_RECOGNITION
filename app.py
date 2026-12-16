@@ -2,7 +2,6 @@ import io
 import logging
 import os
 import subprocess
-import threading
 from pathlib import Path
 
 import joblib
@@ -33,7 +32,7 @@ app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
 trusted_hosts = os.environ.get("TRUSTED_HOSTS", "")
 app.config["TRUSTED_HOSTS"] = [host.strip() for host in trusted_hosts.split(",") if host.strip()] or None
 app.json.sort_keys = False
-slots = threading.BoundedSemaphore(2)
+slots = jobs.scan_slot
 model = joblib.load(ROOT / "models/text_model.joblib")
 visual_model = joblib.load(ROOT / "models/visual_model.joblib")
 CORS_ORIGINS = {origin.strip().rstrip("/") for origin in os.environ.get("CORS_ORIGINS", "").split(",") if origin.strip()}
@@ -164,7 +163,7 @@ def url_scan():
         return jsonify(error=str(exc) if isinstance(exc, UnsafeURL) else "Provide a URL."), 400
     key = jobs.start(url, lambda target, progress: scan_website(target, model, visual_model, progress))
     if not key:
-        return jsonify(error="Two website scans are already running. Try again shortly."), 503
+        return jsonify(error="The detector is busy with another scan. Wait for it to finish and try again."), 503
     return jsonify(job_id=key), 202
 
 
