@@ -365,7 +365,7 @@ $('url-form').addEventListener('submit', async e => {
         ? `${data.stage} · ${data.pages_scanned} scanned / ${data.pages_discovered || 0} discovered`
         : data.stage);
       if (data.status === 'complete') {
-        report = data.report; renderReport(report); message('Website report ready.'); break;
+        report = data.report; renderReport(report); message('Website report ready.'); return;
       }
       await new Promise(resolve => setTimeout(resolve, 1000));
     }
