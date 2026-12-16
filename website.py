@@ -366,7 +366,12 @@ def scan_website(url, text_model, visual_model, progress):
                 allowed_nav["url"] = target
                 try:
                     response = page.goto(target, wait_until="domcontentloaded", timeout=15000)
-                    # Bounded hydration wait for JavaScript-rendered pages.\n                    try:\n                        page.wait_for_load_state("networkidle", timeout=1200)\n                    except PlaywrightError:\n                        pass\n                    page.wait_for_timeout(300)
+                    # Bounded hydration wait for JavaScript-rendered pages.
+                    try:
+                        page.wait_for_load_state("networkidle", timeout=1200)
+                    except PlaywrightError:
+                        pass
+                    page.wait_for_timeout(300)
                     allowed_nav["url"] = None
                     final_url = parse_url(page.url)
                     if response and response.status >= 400:
@@ -422,7 +427,11 @@ def scan_website(url, text_model, visual_model, progress):
                             # Return to the page being assessed after reading metadata.
                             allowed_nav["url"] = target
                             response = page.goto(target, wait_until="domcontentloaded", timeout=15000)
-                            try:\n                                page.wait_for_load_state("networkidle", timeout=1200)\n                            except PlaywrightError:\n                                pass\n                            page.wait_for_timeout(300)
+                            try:
+                                page.wait_for_load_state("networkidle", timeout=1200)
+                            except PlaywrightError:
+                                pass
+                            page.wait_for_timeout(300)
                             final_url = parse_url(page.url)
                             allowed_nav["url"] = None
                     progress("Inspecting page content and visual elements")
