@@ -201,9 +201,9 @@ def inspect_state(page, text_model, visual_model, phase, index, url, ocr_budget=
     # Storefronts often render prices, stock labels and promotional copy in
     # generic spans/divs. Always supplement semantic extraction with visible
     # text nodes so these signals reach the same local model on every site.
-    seen_text = {re.sub(r"\s+, " ", line["text"]).strip().casefold() for line in lines}
+    seen_text = {re.sub(r"\s+", " ", line["text"]).strip().casefold() for line in lines}
     for item in dom.get("textNodes", []):
-        normalized = re.sub(r"\\s+", " ", item["text"]).strip().casefold()
+        normalized = re.sub(r"\s+", " ", item["text"]).strip().casefold()
         if not normalized or normalized in seen_text:
             continue
         lines.append(item)
