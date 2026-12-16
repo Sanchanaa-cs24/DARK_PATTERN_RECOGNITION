@@ -49,7 +49,9 @@ def origin(url):
 
 def navigable(url):
     p = urlsplit(url)
-    safe_keys = {"q", "search", "page", "category", "lang", "locale", "sort", "id"}
+    safe_keys = {"q", "search", "page", "page_no", "page_size", "category", "category_id",
+                 "lang", "locale", "sort", "sort_by", "id", "goods_id", "sku_id",
+                 "item_id", "product_id", "spu_id", "variant", "currency", "keyword"}
     return (not BLOCK_PATH.search(p.path) and
             all(k.lower() in safe_keys and len(v) <= 100 for k, v in parse_qsl(p.query)))
 
@@ -196,21 +198,24 @@ def inspect_state(page, text_model, visual_model, phase, index, url, ocr_budget=
             text_chars += len(item["text"])
             text_items += 1
     text_node_items = 0
-    if text_chars < 80:
-        seen_text = {line["text"].casefold() for line in lines}
-        for item in dom.get("textNodes", []):
-            if item["text"].casefold() in seen_text:
-                continue
-            lines.append(item)
-            seen_text.add(item["text"].casefold())
-            text_chars += len(item["text"])
-            text_items += 1
-            text_node_items += 1
+    # Storefronts often render prices, stock labels and promotional copy in
+    # generic spans/divs. Always supplement semantic extraction with visible
+    # text nodes so these signals reach the same local model on every site.
+    seen_text = {re.sub(r"\\s+", " ", line["text"]).strip().casefold() for line in lines}
+    for item in dom.get("textNodes", []):
+        normalized = re.sub(r"\\s+", " ", item["text"]).strip().casefold()
+        if not normalized or normalized in seen_text:
+            continue
+        lines.append(item)
+        seen_text.add(normalized)
+        text_chars += len(item["text"])
+        text_items += 1
+        text_node_items += 1
     result = analyze(rgb, lines, text_model, [], visual_model)
     findings = result["findings"] + observed_rules([i for i in dom["items"] if not i.get("occluded")], width, height)
     if text_node_items:
         for finding in result["findings"]:
-            finding["source"] = "DOM text-node fallback + " + finding.get("source", "Text model")
+            finding["source"] = "DOM text-node supplement + " + finding.get("source", "Text model")
     ocr_text_chars = 0
     ocr_error = None
     if text_chars < 80 and ocr_budget is not None and ocr_budget[0] > 0:
@@ -361,7 +366,7 @@ def scan_website(url, text_model, visual_model, progress):
                 allowed_nav["url"] = target
                 try:
                     response = page.goto(target, wait_until="domcontentloaded", timeout=15000)
-                    page.wait_for_timeout(800)
+                    # Bounded hydration wait for JavaScript-rendered pages.\n                    try:\n                        page.wait_for_load_state("networkidle", timeout=1200)\n                    except PlaywrightError:\n                        pass\n                    page.wait_for_timeout(300)
                     allowed_nav["url"] = None
                     final_url = parse_url(page.url)
                     if response and response.status >= 400:
@@ -417,7 +422,7 @@ def scan_website(url, text_model, visual_model, progress):
                             # Return to the page being assessed after reading metadata.
                             allowed_nav["url"] = target
                             response = page.goto(target, wait_until="domcontentloaded", timeout=15000)
-                            page.wait_for_timeout(250)
+                            try:\n                                page.wait_for_load_state("networkidle", timeout=1200)\n                            except PlaywrightError:\n                                pass\n                            page.wait_for_timeout(300)
                             final_url = parse_url(page.url)
                             allowed_nav["url"] = None
                     progress("Inspecting page content and visual elements")
