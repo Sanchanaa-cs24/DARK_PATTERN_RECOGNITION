@@ -33,13 +33,9 @@ def test_transparent_pricing_and_subscription_copy_is_not_flagged():
     assert result["observations"] == []
 
 
-def test_ordinary_promotion_is_cautious_and_does_not_claim_deception():
+def test_ordinary_promotion_with_a_clear_real_date_is_not_mislabeled_as_urgency():
     result = analyze_text("Seasonal sale ends Friday. Prices are shown upfront and the discount is 20%.")
-
-    urgency = [item for item in result["findings"] if item["category"] == "False Urgency"]
-    assert urgency
-    assert all(item["status"] == "Potential" for item in urgency)
-    assert all("authenticity" in item["reason"].lower() for item in urgency)
+    assert not result["findings"]
 
 
 def test_upscaled_page_ocr_recovers_small_visible_copy_with_original_coordinates():

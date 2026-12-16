@@ -1,6 +1,7 @@
 """Educational descriptions. Flow-dependent categories are never confirmed from one image."""
 CATALOG = {
     "False Urgency": ("Time pressure", "A deadline or timer may pressure you into acting quickly.", "Check whether the deadline is real and whether the timer resets.", "Moderate"),
+    "Fake Scarcity": ("Time pressure", "A stock or availability claim may pressure a purchase; actual inventory is not verified.", "Check the claim against reliable inventory information.", "Moderate"),
     "Confirmshaming": ("Emotional pressure", "A decline option may use guilt or embarrassment to influence your choice.", "Read both options as neutral choices before deciding.", "Moderate"),
     "Hidden Costs": ("Money and subscriptions", "Additional fees may appear late in the purchase process.", "Check the final total and fee breakdown before paying.", "High"),
     "Forced Continuity": ("Money and subscriptions", "A free trial may turn into a paid subscription automatically.", "Check the renewal date, price and cancellation terms.", "High"),
@@ -25,6 +26,7 @@ CATALOG.update({
 # These describe evidence sources, not a claim that every category is trained.
 CAPABILITIES = {
     "False Urgency": ("Text and visual ML", "Text and visual ML"),
+    "Fake Scarcity": ("Text ML; verify inventory", "Text ML; verify inventory"),
     "Confirmshaming": ("Contextual rule; text signal when available", "Contextual rule; text signal when available"),
     "Hidden Costs": ("Contextual rule; compare stages", "Contextual rule; compare pages"),
     "Forced Continuity": ("Contextual rule; verify terms", "Contextual rule; verify terms"),
