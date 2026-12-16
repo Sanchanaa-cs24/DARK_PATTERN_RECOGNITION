@@ -8,7 +8,8 @@ from concurrent.futures import ThreadPoolExecutor
 from reports import remember
 from url_security import BrowserUnavailable, UnsafeURL
 
-_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="website-scan")
+_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="website-scan")
+scan_slot = threading.BoundedSemaphore(1)
 _lock = threading.Lock()
 _jobs = {}
 logger = logging.getLogger(__name__)
@@ -20,7 +21,7 @@ def start(url, scan):
         for key in list(_jobs):
             if _jobs[key]["status"] in {"complete", "failed"} and now - _jobs[key]["created"] > 1800:
                 del _jobs[key]
-        if sum(j["status"] in {"queued", "running"} for j in _jobs.values()) >= 2:
+        if any(j["status"] in {"queued", "running"} for j in _jobs.values()) or not scan_slot.acquire(blocking=False):
             return None
         if len(_jobs) >= 20:
             finished = [k for k, j in _jobs.items() if j["status"] in {"complete", "failed"}]
@@ -50,6 +51,8 @@ def start(url, scan):
             with _lock:
                 _jobs[key].update(status="failed", stage="Scan stopped",
                                   error="The browser scan could not complete. Check server logs for the failure stage, browser installation, or public URL access.")
+        finally:
+            scan_slot.release()
     _pool.submit(run)
     return key
 
