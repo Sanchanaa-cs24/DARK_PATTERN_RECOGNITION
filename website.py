@@ -220,7 +220,8 @@ def inspect_state(page, text_model, visual_model, phase, index, url, ocr_budget=
         text_chars += len(item["text"])
         text_items += 1
         text_node_items += 1
-    result = analyze(rgb, lines, text_model, [], visual_model if rgb is not None else None,\n                     frame_size=(width, height))
+    result = analyze(rgb, lines, text_model, [], visual_model if rgb is not None else None,
+                     frame_size=(width, height))
     findings = result["findings"] + observed_rules([i for i in dom["items"] if not i.get("occluded")], width, height)
     if text_node_items:
         for finding in result["findings"]:
