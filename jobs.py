@@ -15,6 +15,10 @@ _jobs = {}
 logger = logging.getLogger(__name__)
 
 
+class ScanIncompleteError(RuntimeError):
+    """A public page could not be inspected; message is safe to show to users."""
+
+
 def start(url, scan):
     with _lock:
         now = time.monotonic()
@@ -37,12 +41,16 @@ def start(url, scan):
             result = scan(url, progress)
             if not result.get("pages"):
                 details = result.get("errors") or ["No page could be inspected."]
-                raise RuntimeError(" ".join(details))
+                raise ScanIncompleteError(" ".join(details))
             report = remember(result, "Website")
             with _lock:
                 _jobs[key].update(status="complete", stage="Report ready", report=report)
         except (UnsafeURL, BrowserUnavailable) as exc:
             logger.warning("Website scan rejected or browser unavailable: %s", exc)
+            with _lock:
+                _jobs[key].update(status="failed", stage="Scan stopped", error=str(exc))
+        except ScanIncompleteError as exc:
+            logger.warning("Website scan could not inspect its start page: %s", exc)
             with _lock:
                 _jobs[key].update(status="failed", stage="Scan stopped", error=str(exc))
         except Exception:
