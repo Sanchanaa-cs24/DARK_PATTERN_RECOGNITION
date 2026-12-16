@@ -11,7 +11,7 @@
     return r.width > 1 && r.height > 1 && s.display !== 'none' &&
       s.visibility !== 'hidden' && Number(s.opacity) > 0;
   };
-  const selector = 'h1,h2,h3,h4,p,button,a[href],label,summary,li,select,textarea,input,dialog,[role=button],[role=dialog],[role=checkbox],[role=alert],[role=heading]';
+  const selector = 'h1,h2,h3,h4,p,button,a[href],label,summary,li,select,textarea,input,dialog,[role=button],[role=dialog],[role=checkbox],[role=alert],[role=status],[role=heading],[aria-live]';
   const items = [];
   for (const e of document.querySelectorAll(selector)) {
     if (items.length >= 260) break;
@@ -19,7 +19,7 @@
     const r = e.getBoundingClientRect(), s = getComputedStyle(e);
     const tag = e.tagName.toLowerCase(), type = (e.getAttribute('type') || '').toLowerCase();
     const label = e.labels ? Array.from(e.labels).map(l => l.innerText).join(' ') : '';
-    const text = clean(e.getAttribute('aria-label') || label || (tag === 'input' ? '' : e.innerText) || e.getAttribute('title'));
+    const text = clean(e.getAttribute('aria-label') || label || e.getAttribute('placeholder') || e.getAttribute('alt') || (tag === 'input' ? '' : e.innerText) || e.getAttribute('title'));
     if (!text && !['input','select','textarea'].includes(tag)) continue;
     const top = document.elementFromPoint(Math.max(0, Math.min(innerWidth-1, r.x+r.width/2)),
       Math.max(0, Math.min(innerHeight-1, r.y+r.height/2)));
@@ -36,7 +36,7 @@
   const textNodes = [];
   const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT);
   let node;
-  while (textNodes.length < 160 && (node = walker.nextNode())) {
+  while (textNodes.length < 240 && (node = walker.nextNode())) {
     const parent = node.parentElement;
     const text = clean(node.nodeValue);
     if (!parent || text.split(/\s+/).length < 2 || !visible(parent)) continue;
