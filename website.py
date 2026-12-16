@@ -28,9 +28,9 @@ logger = logging.getLogger(__name__)
 if (ROOT / ".browser-cache").is_dir():
     os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(ROOT / ".browser-cache"))
 DOM_SCRIPT = (ROOT / "dom_extract.js").read_text(encoding="utf-8")
-MAX_PAGES = 6
+MAX_PAGES = 4
 MAX_DEPTH = 2
-MAX_SECONDS = 120
+MAX_SECONDS = 90
 OCR_FALLBACK_STATE_LIMIT = 3
 OCR_FALLBACK_TIMEOUT = 8
 VIEWPORT = {"width": 1280, "height": 900}
@@ -350,7 +350,7 @@ def scan_website(url, text_model, visual_model, progress):
                 requests[0] += 1
                 try:
                     dest = parse_url(req["url"])
-                    if requests[0] > 450 or time.monotonic() > deadline or req["method"] not in {"GET", "HEAD"}:
+                    if requests[0] > 250 or time.monotonic() > deadline or req["method"] not in {"GET", "HEAD"} or event.get("resourceType") in {"Image", "Media", "Font"}:
                         raise UnsafeURL("Request limit or method blocked.")
                     if event.get("resourceType") == "Document":
                         check_navigation(event, dest, allowed_nav["url"], allowed_nav["origin"],
