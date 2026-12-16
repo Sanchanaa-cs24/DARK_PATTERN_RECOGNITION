@@ -366,6 +366,8 @@ def scan_website(url, text_model, visual_model, progress):
                     final_url = parse_url(page.url)
                     if response and response.status >= 400:
                         skipped.append({"url": target, "reason": "HTTP status " + str(response.status)})
+                        if not pages and target == url:
+                            errors.append("The start page returned HTTP " + str(response.status) + ".")
                         continue
                     if not allowed_nav["origin"]:
                         allowed_nav["origin"] = origin(final_url)
@@ -474,8 +476,12 @@ def scan_website(url, text_model, visual_model, progress):
                         findings.extend(found)
                         if state.get("ocr_error"):
                             errors.append(state["ocr_error"])
-                except (PlaywrightError, UnsafeURL, ValueError, OSError):
+                except (PlaywrightError, UnsafeURL, ValueError, OSError) as exc:
                     skipped.append({"url": target, "reason": "Page could not be loaded or inspected within the scan limits."})
+                    logger.warning("website_page_failed page=%d host=%s error=%s", pages_scanned + 1,
+                                   urlsplit(target).hostname, type(exc).__name__)
+                    if not pages and target == url:
+                        errors.append("The start page could not be loaded or inspected. The site may block automated browsers or be temporarily unreachable.")
                 finally:
                     allowed_nav["url"] = None
             page_limit_reached = bool(queue and pages_scanned >= max_pages)
@@ -488,8 +494,8 @@ def scan_website(url, text_model, visual_model, progress):
             browser.close()
     update_progress("Preparing report")
     findings.extend(repeated_prompts(pages))
-    if not pages:
-        errors.append("No page could be inspected. Check the address or browser availability.")
+    if not pages and not errors:
+        errors.append("No public page could be inspected. Check that the URL is reachable without sign-in.")
     unassessed = [{"category": name, "status": "Cannot determine", "reason": "Requires additional evidence. " + cap[1]}
                   for name, cap in CAPABILITIES.items()
                   if name not in {f["category"] for f in findings}]
