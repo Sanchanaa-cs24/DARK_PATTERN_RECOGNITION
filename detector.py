@@ -57,6 +57,11 @@ def analyze(rgb, lines, model, qr, visual_model=None):
         batch = candidates[start:start + 128]
         probabilities = model.predict_proba([t for t, _ in batch])
         for (text, box), probs in zip(batch, probabilities):
+            # Explicit stock language is an observation, not verified scarcity.
+            if matches(r"\\b(?:only\\s+\\d{1,5}\\s+(?:left|remaining|available)|(?:low|limited|last)\\s+(?:stock|items?|units?|pieces?)|selling\\s+fast|few\\s+(?:left|remaining|in\\s+stock))\\b", text):
+                if not any(o.get("kind", "").startswith("Scarcity wording") and o.get("text") == text[:300] for o in observations):
+                    observations.append({"kind": "Scarcity wording · claim not verified", "text": text[:300],
+                        "source": "Visible text rule", "box": [box[0]/width, box[1]/height, box[2]/width, box[3]/height]})
             scores = dict(zip(labels, map(float, probs)))
             dark = 1 - scores.get("Not Dark Pattern", 0)
             max_dark = max(max_dark, dark)
