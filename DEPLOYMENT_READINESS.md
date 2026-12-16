@@ -8,17 +8,15 @@ The free Render service has no persistent disk and may sleep or restart. The bro
 
 The frontend build requires `DPD_API_BASE` and refuses to silently point production scans at localhost or the Vercel frontend itself.
 
-## Full-production limitations
+## Backend and free-tier limits
 
 This repository is a Flask application with local traditional ML artifacts, local OCR through Node/Tesseract.js, and a URL crawler that starts sandboxed Playwright Chromium. The model artifacts are small (about 1.4 MB for text and 0.12 MB for visual), but that does not include the native browser and its operating-system dependencies.
 
-Vercel supports Flask on its Python runtime. Its documented standard Python bundle limit is 500 MB uncompressed, and its function duration depends on the plan (Hobby max 300 seconds; Pro/Enterprise up to 800 seconds, with a 1,800-second beta option). Those limits alone do not make this project deployable: this app stores scan jobs and report cache in process memory, uses a background `ThreadPoolExecutor` while the browser polls separate HTTP requests, saves history to local SQLite, and expects a sandbox-capable Chromium executable. Serverless requests can run on separate or recycled instances, so the current polling jobs and local history cannot be relied on to survive or be visible across invocations. The 50-page crawler can also exceed a single function's practical execution window.
+The Flask scanner runs as a container backend rather than a Vercel function. It loads the existing saved text and visual model artifacts, uses the existing OCR worker, and installs Playwright Chromium in the container. The process-local job store is suitable only for a single backend instance and a demo: a restart during a scan loses its job state.
 
-## Deployment architecture needed
+Render's no-cost service may sleep or restart and has an ephemeral filesystem. The UI uses browser-local storage for saved reports. This is not a shared server-side history service and does not survive browser data clearing or transfer across devices. A durable queue or shared database requires separate infrastructure and may not remain free.
 
-Keep the current Flask scanner as a long-running backend/container on a host that supports sandboxed Chromium, and put the public UI on Vercel only if the UI is separated into a static/client build. Add a durable queue and shared job store for scan status, a managed database for history, and object storage for screenshots/reports before presenting this as a multi-user production deployment. Configure the browser binary and OCR runtime explicitly on the backend. Preserve the existing SSRF checks and add production CORS origins only for the real UI domain.
-
-No `vercel.json` rewrite is included: routing all Flask requests to a function would make the UI look deployable while leaving the in-memory polling jobs, SQLite history, browser binary, and scanner lifecycle unresolved. Do not deploy this directory to Vercel as a functioning scanner until the backend and storage architecture above is implemented and exercised in a Vercel preview plus its backend host.
+Before connecting Vercel, set its build variable `DPD_API_BASE` to the Render HTTPS URL. Set Render's `CORS_ORIGINS` to the exact Vercel domain and `TRUSTED_HOSTS` to the Render host. The frontend and backend must be deployed and tested together; a successful static build alone does not verify scanning.
 
 ## Local verification
 
