@@ -43,8 +43,13 @@ def candidate_lines(lines):
                 yield line["text"] + " " + other["text"], [left, top, right - left, bottom - top]
 
 
-def analyze(rgb, lines, model, qr, visual_model=None):
-    height, width = rgb.shape[:2]
+def analyze(rgb, lines, model, qr, visual_model=None, frame_size=None):
+    if rgb is None:
+        if not frame_size or len(frame_size) != 2:
+            raise ValueError("frame_size is required when image pixels are unavailable")
+        width, height = frame_size
+    else:
+        height, width = rgb.shape[:2]
     labels = list(model.classes_)
     candidates = list(candidate_lines(lines))
     # A decoded QR is treated as text only. No destination is opened.
@@ -83,7 +88,7 @@ def analyze(rgb, lines, model, qr, visual_model=None):
                         "advice": CATALOG[category][2], "visual": {},
                         "source": "Contextual rule", "score_type": "none"})
                 continue
-            visual = visual_features(rgb, box)
+            visual = visual_features(rgb, box) if rgb is not None else {}
             contextual = set(contextual_categories(text))
             categories = list(contextual)
             if best in MODEL_MAP and scores[best] >= 0.58:
@@ -104,8 +109,8 @@ def analyze(rgb, lines, model, qr, visual_model=None):
                     "prediction": best, "score_type": "calibrated_text_signal"})
 
     # Compare the visual weight of explicit choice labels using measured regions.
-    accept = [v for v in lines if matches(r"^(accept all|allow all|agree|yes,? (accept|allow))\b", v["text"])]
-    decline = [v for v in lines if matches(r"^(reject all|decline|deny|do not accept|no thanks|manage (options|settings))\b", v["text"])]
+    accept = [v for v in lines if matches(r"^(accept all|allow all|agree|yes,? (accept|allow))\b", v["text"])] if rgb is not None else []
+    decline = [v for v in lines if matches(r"^(reject all|decline|deny|do not accept|no thanks|manage (options|settings))\b", v["text"])] if rgb is not None else []
     choices = accept + decline
     surrounds = choice_regions(rgb, [v["box"] for v in choices]) if accept and decline else []
     for ai, a in enumerate(accept):
@@ -123,7 +128,7 @@ def analyze(rgb, lines, model, qr, visual_model=None):
                 "reason": "The measured rectangular surround of the accept control is at least twice the area of the decline control.",
                 "advice": CATALOG["Visual Interference"][2], "visual": dv,
                 "source": "Layout rule", "score_type": "none"})
-    if visual_model and max_dark >= .40:
+    if rgb is not None and visual_model and max_dark >= .40:
         probs = visual_model["model"].predict_proba(screen_vector(rgb).reshape(1, -1))[0]
         existing = {f["category"] for f in findings}
         for name, probability, threshold in zip(visual_model["names"], probs, visual_model["thresholds"]):

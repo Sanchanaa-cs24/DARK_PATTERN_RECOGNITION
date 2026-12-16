@@ -175,10 +175,19 @@ def ocr_page_lines(rgb):
 
 def inspect_state(page, text_model, visual_model, phase, index, url, ocr_budget=None):
     dom = page.evaluate(DOM_SCRIPT)
-    raw = page.screenshot(type="jpeg", quality=70, timeout=8000, animations="disabled")
-    with Image.open(io.BytesIO(raw)) as image:
-        rgb = np.array(image.convert("RGB"))
-    height, width = rgb.shape[:2]
+    raw = None
+    rgb = None
+    try:
+        raw = page.screenshot(type="jpeg", quality=70, timeout=8000, animations="disabled")
+        with Image.open(io.BytesIO(raw)) as image:
+            rgb = np.array(image.convert("RGB"))
+        height, width = rgb.shape[:2]
+    except Exception as exc:
+        viewport = getattr(page, "viewport_size", None) or page.evaluate(
+            "() => ({width: innerWidth, height: innerHeight})") or VIEWPORT
+        width, height = int(viewport["width"]), int(viewport["height"])
+        logger.warning("website_screenshot_failed page=%d host=%s error=%s; continuing with DOM text",
+                       index + 1, urlsplit(url).hostname, type(exc).__name__)
     lines = []
     text_chars = 0
     text_items = 0
@@ -211,14 +220,14 @@ def inspect_state(page, text_model, visual_model, phase, index, url, ocr_budget=
         text_chars += len(item["text"])
         text_items += 1
         text_node_items += 1
-    result = analyze(rgb, lines, text_model, [], visual_model)
+    result = analyze(rgb, lines, text_model, [], visual_model if rgb is not None else None,\n                     frame_size=(width, height))
     findings = result["findings"] + observed_rules([i for i in dom["items"] if not i.get("occluded")], width, height)
     if text_node_items:
         for finding in result["findings"]:
             finding["source"] = "DOM text-node fallback/supplement + " + finding.get("source", "Text model")
     ocr_text_chars = 0
     ocr_error = None
-    if text_chars < 80 and ocr_budget is not None and ocr_budget[0] > 0:
+    if rgb is not None and text_chars < 80 and ocr_budget is not None and ocr_budget[0] > 0:
         ocr_budget[0] -= 1
         try:
             # Low-text browser states are scanned visually so labels drawn or
@@ -246,7 +255,9 @@ def inspect_state(page, text_model, visual_model, phase, index, url, ocr_budget=
     logger.info("website_extract phase=%s page=%d host=%s elements=%d text_items=%d text_chars=%d text_node_fallback=%d ocr_text_chars=%d controls=%s findings=%d observations=%d",
                 phase, index + 1, urlsplit(url).hostname, len(dom["items"]), text_items, text_chars,
                 text_node_items, ocr_text_chars, control_counts, len(findings), len(result["observations"]))
-    return {"url": url, "title": dom["title"], "phase": phase, "image": base64.b64encode(raw).decode(),
+    return {"url": url, "title": dom["title"], "phase": phase,
+            "image": base64.b64encode(raw).decode() if raw is not None else None,
+            "image_error": "Rendered screenshot unavailable; URL analysis used visible DOM text only." if raw is None else None,
             "element_count": len(dom["items"]), "text_items": text_items, "text_chars": text_chars,
             "model_candidate_count": model_candidate_count,
             "dom_text_chars": text_chars - ocr_text_chars, "ocr_text_chars": ocr_text_chars,

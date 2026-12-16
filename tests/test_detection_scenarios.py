@@ -72,3 +72,24 @@ def test_dom_text_node_fallback_reaches_classifier_and_keeps_page_evidence():
     finding = next(item for item in findings if item["category"] == "False Urgency")
     assert finding["page_url"] == "https://fixture.test/"
     assert finding["source"].startswith("DOM text-node fallback")
+
+
+def test_url_text_detection_does_not_require_a_screenshot():
+    class DOMOnlyPage:
+        viewport_size = {"width": 900, "height": 480}
+
+        def evaluate(self, _script):
+            return {"title": "DOM only", "items": [], "textNodes": [{
+                "text": "Hurry! Offer ends today. Only 2 left.", "box": [40, 40, 500, 28]
+            }], "links": [], "hasPassword": False, "captcha": False}
+
+        def screenshot(self, **_kwargs):
+            raise RuntimeError("Screenshot capture unavailable")
+
+    page, findings, _ = inspect_state(DOMOnlyPage(), model, visual_model,
+                                      "Initial page", 0, "https://fixture.test/", [0])
+
+    finding = next(item for item in findings if item["category"] == "False Urgency")
+    assert finding["page_url"] == "https://fixture.test/"
+    assert page["image"] is None
+    assert "DOM text only" in page["image_error"]
