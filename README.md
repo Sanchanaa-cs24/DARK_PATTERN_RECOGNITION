@@ -2,6 +2,12 @@
 
 A local screening app for screenshots, public websites and QR images. It combines trained text and visual classifiers with clearly labelled observations, a shared evidence dashboard and optional local scan history.
 
+## Free-tier deployment
+
+`vercel.json` builds the existing interface as a static Vercel site. Set the Vercel build environment variable `DPD_API_BASE` to the deployed HTTPS Flask backend. `render.yaml` configures a single Docker web service with the current classifiers, local OCR and sandboxed Playwright Chromium. Set Render `CORS_ORIGINS` to the exact Vercel origin and `TRUSTED_HOSTS` to the Render service host.
+
+The free Render filesystem is ephemeral. The browser saves up to ten reports in that browser's local storage, so saved reports survive backend restarts but are not shared across devices. Website scan jobs remain in process memory and can be lost if the free service restarts during a scan. A durable server-side queue and persistent shared database require a separately configured storage service and may have plan limits or charges.
+
 ## Run locally
 
 The included models were built and tested with Python 3.14 and Node.js 24. Install those versions, then run the following from this folder.
@@ -181,3 +187,4 @@ tests/                     Unit and integration tests
 ~~~
 
 The application binds to loopback by default. Only load trusted model files because joblib uses pickle-based serialization.
+

@@ -7,3 +7,5 @@ data/raw/
 instance/
 .browser-cache/
 .taste-skill/
+dist/
+

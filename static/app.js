@@ -1,4 +1,11 @@
-﻿const $ = id => document.getElementById(id);
+const $ = id => document.getElementById(id);
+const API_BASE = String(window.DPD_API_BASE || '').replace(/\/+$/, '');
+const apiUrl = path => API_BASE + path;
+const SAVED_REPORTS_KEY = 'dark-pattern-detector.saved-reports.v1';
+const readSavedReports = () => {
+  try { const rows = JSON.parse(localStorage.getItem(SAVED_REPORTS_KEY) || '[]'); return Array.isArray(rows) ? rows : []; }
+  catch { return []; }
+};
 const el = (tag, cls, text) => {
   const node = document.createElement(tag);
   if (cls) node.className = cls;
@@ -201,7 +208,7 @@ async function runAnalysis() {
   $('results').hidden = true; report = null;
   try {
     const form = new FormData(); form.append('image', file);
-    const response = await fetch(qrMode ? '/api/qr' : '/api/screenshot', {method:'POST', body:form});
+    const response = await fetch(apiUrl(qrMode ? '/api/qr' : '/api/screenshot'), {method:'POST', body:form});
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Analysis failed.');
     report = data; message('Analysis complete.'); renderReport(data);
@@ -275,7 +282,7 @@ function renderFilters() {
 }
 $('search').addEventListener('input', renderLibrary);
 $('close-dialog').addEventListener('click', () => $('pattern-dialog').close());
-fetch('/api/catalog').then(r => r.json()).then(data => {
+fetch(apiUrl('/api/catalog')).then(r => r.json()).then(data => {
   catalog = data; renderFilters(); renderLibrary();
 }).catch(() => { $('library-list').append(el('p','','The pattern library could not be loaded.')); });
 const examples = [
@@ -324,7 +331,7 @@ function switchMode(next) {
   $('sample').hidden = next !== 'screenshot';
   $('drop-title').textContent = next === 'qr' ? 'Drop your QR image here' : 'Drop your screenshot here';
 }
-async function fetchWithTimeout(url, options = {}, timeoutMs = 12000) {
+async function fetchWithTimeout(url, options = {}, timeoutMs = 90000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -346,12 +353,12 @@ $('url-form').addEventListener('submit', async e => {
   setBusy(true); $('results').hidden = true; report = null; message('Submitting URL for validation…');
   const scanDeadline = Date.now() + 5 * 60 * 1000;
   try {
-    const response = await fetchWithTimeout('/api/url/scan', {method:'POST', headers:{'Content-Type':'application/json'},
+    const response = await fetchWithTimeout(apiUrl('/api/url/scan'), {method:'POST', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({url:$('url-input').value.trim()})});
     const job = await response.json();
     if (!response.ok) throw new Error(job.error || 'Unable to start scan.');
     while (Date.now() < scanDeadline) {
-      const status = await fetchWithTimeout('/api/jobs/' + encodeURIComponent(job.job_id));
+      const status = await fetchWithTimeout(apiUrl('/api/jobs/' + encodeURIComponent(job.job_id)));
       const data = await status.json();
       if (!status.ok || data.status === 'failed') throw new Error(data.error || 'Scan failed.');
       message(data.pages_scanned !== undefined
@@ -370,39 +377,39 @@ $('save-report').addEventListener('click', async () => {
   if (!report?.report_id) return;
   $('save-report').disabled = true;
   try {
-    const r = await fetch('/api/history', {method:'POST', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({report_id:report.report_id})});
-    const d = await r.json();
-    if (!r.ok) throw new Error(d.error);
-    $('save-report').textContent = 'Saved to history'; loadHistory();
-  } catch (err) { $('save-report').disabled = false; message(err.message || 'Could not save report.'); }
+    const saved = JSON.parse(JSON.stringify(report));
+    for (const page of saved.pages || []) delete page.image;
+    delete saved.image;
+    saved.qr_codes = [];
+    const rows = readSavedReports().filter(row => row.id !== saved.report_id);
+    rows.unshift({id:saved.report_id, scan_type:saved.scan_type || 'Scan', scan_date:saved.scan_date || new Date().toISOString(),
+      risk:saved.overview?.risk || 'Inconclusive', report:saved});
+    localStorage.setItem(SAVED_REPORTS_KEY, JSON.stringify(rows.slice(0, 10)));
+    $('save-report').textContent = 'Saved in this browser'; loadHistory();
+  } catch { $('save-report').disabled = false; message('Browser storage is full. Delete an older saved report and try again.'); }
 });
 async function loadHistory() {
   const list = $('history-list');
   try {
-    const r = await fetch('/api/history'); if (!r.ok) throw new Error();
-    const rows = await r.json(); list.replaceChildren();
+    const rows = readSavedReports(); list.replaceChildren();
     if (!rows.length) list.append(el('p','','No saved scans yet.'));
     rows.forEach(row => {
       const line = el('div','history-row');
       line.append(el('b','',row.scan_type), el('span','',new Date(row.scan_date).toLocaleString()), el('span','',row.risk));
       const open = el('button','browse','Open report');
-      open.onclick = async () => {
-        try {
-          const response = await fetch('/api/history/' + encodeURIComponent(row.id));
-          if (!response.ok) throw new Error('Report unavailable.');
-          report = await response.json(); renderReport(report, true);
-        } catch (err) { message(err.message); }
-      };
+      open.onclick = () => { report = row.report; renderReport(report, true); };
       const remove = el('button','subtle','Delete');
       remove.onclick = async () => {
         if (!confirm('Delete this saved report?')) return;
-        const response = await fetch('/api/history/' + encodeURIComponent(row.id), {method:'DELETE'});
-        if (response.ok) loadHistory(); else message('Could not delete report.');
+        try {
+          localStorage.setItem(SAVED_REPORTS_KEY, JSON.stringify(readSavedReports().filter(item => item.id !== row.id)));
+          loadHistory();
+        } catch { message('Could not delete report.'); }
       };
       line.append(open, remove); list.append(line);
     });
   } catch { list.replaceChildren(el('p','','History could not be loaded.')); }
 }
 loadHistory();
+
 

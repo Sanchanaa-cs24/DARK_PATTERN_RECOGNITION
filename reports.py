@@ -2,6 +2,7 @@
 import copy
 from contextlib import contextmanager
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -11,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-DB = ROOT / "instance" / "history.sqlite3"
+DB = Path(os.environ.get("DARK_PATTERN_DB", ROOT / "instance" / "history.sqlite3"))
 _cache = {}
 _lock = threading.Lock()
 
@@ -121,3 +122,4 @@ def get_history(report_id):
 def delete_history(report_id):
     with _connect() as conn:
         return conn.execute("DELETE FROM scans WHERE id = ?", (report_id,)).rowcount > 0
+

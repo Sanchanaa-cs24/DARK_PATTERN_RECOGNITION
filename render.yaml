@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: dark-pattern-recognition-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    numInstances: 1
+    healthCheckPath: /api/health
+    envVars:
+      - key: DARK_PATTERN_DB
+        value: /tmp/history.sqlite3
+      - key: CORS_ORIGINS
+        sync: false
+      - key: TRUSTED_HOSTS
+        sync: false
+      - key: DARK_PATTERN_LOG_LEVEL
+        value: INFO
+

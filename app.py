@@ -30,11 +30,13 @@ class MemoryUploadRequest(Request):
 
 app.request_class = MemoryUploadRequest
 app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
-app.config["TRUSTED_HOSTS"] = ["localhost", "127.0.0.1", "[::1]"]
+trusted_hosts = os.environ.get("TRUSTED_HOSTS", "")
+app.config["TRUSTED_HOSTS"] = [host.strip() for host in trusted_hosts.split(",") if host.strip()] or None
 app.json.sort_keys = False
 slots = threading.BoundedSemaphore(2)
 model = joblib.load(ROOT / "models/text_model.joblib")
 visual_model = joblib.load(ROOT / "models/visual_model.joblib")
+CORS_ORIGINS = {origin.strip().rstrip("/") for origin in os.environ.get("CORS_ORIGINS", "").split(",") if origin.strip()}
 
 
 @app.get("/")
@@ -55,10 +57,23 @@ def health():
 
 @app.before_request
 def same_origin_writes():
+    if request.method == "OPTIONS":
+        return "", 204
+    origin = request.headers.get("Origin", "").rstrip("/")
     if request.method in {"POST", "DELETE", "PUT", "PATCH"}:
-        origin = request.headers.get("Origin")
-        if origin and origin.rstrip("/") != request.host_url.rstrip("/"):
+        if origin and origin != request.host_url.rstrip("/") and origin not in CORS_ORIGINS:
             return jsonify(error="Cross-origin requests are not allowed."), 403
+
+
+@app.after_request
+def cors_headers(response):
+    origin = request.headers.get("Origin", "").rstrip("/")
+    if origin and origin in CORS_ORIGINS:
+        response.headers["Access-Control-Allow-Origin"] = origin
+        response.headers["Access-Control-Allow-Methods"] = "GET, POST, DELETE, OPTIONS"
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type"
+        response.headers["Vary"] = "Origin"
+    return response
 
 
 @app.get("/api/models")
@@ -189,3 +204,4 @@ def history_delete(key):
 
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=int(os.environ.get("PORT", "5000")), threaded=True)
+
