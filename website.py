@@ -296,6 +296,10 @@ def scan_website(url, text_model, visual_model, progress):
             # Preserve the original one-argument progress callback API.
             progress(stage)
     max_pages, max_depth, max_seconds = _scan_limits()
+    # Failed sitemap entries do not increment pages_scanned. Bound attempts as
+    # well as successful pages so a site with a large or broken sitemap cannot
+    # monopolize the single scan worker.
+    max_attempts = max_pages * 3
     deadline = time.monotonic() + max_seconds
     update_progress("Validating URL")
     url = validate_public(url)
@@ -304,6 +308,7 @@ def scan_website(url, text_model, visual_model, progress):
     pages, findings, interactions, skipped, errors = [], [], [], [], []
     requested, discovered, robots_blocked = set(), {url}, set()
     pages_scanned = 0
+    pages_attempted = 0
     ocr_budget = [OCR_FALLBACK_STATE_LIMIT]
     max_depth_reached = 0
     sitemap_found = False
@@ -366,14 +371,16 @@ def scan_website(url, text_model, visual_model, progress):
             queue, sequence = [], 0
             heapq.heappush(queue, (0, sequence, 0, url))
             robots = None
-            while queue and pages_scanned < max_pages and time.monotonic() < deadline:
+            while queue and pages_scanned < max_pages and pages_attempted < max_attempts and time.monotonic() < deadline:
                 _, _, depth, target = heapq.heappop(queue)
                 max_depth_reached = max(max_depth_reached, depth)
                 if target in requested:
                     continue
                 requested.add(target)
+                pages_attempted += 1
                 update_progress("Connecting to website" if not pages_scanned else "Loading an additional page",
                          pages_discovered=len(discovered), pages_scanned=pages_scanned,
+                         pages_attempted=pages_attempted,
                          page_limit=max_pages, depth=depth, findings_found=len(findings),
                          skipped_pages=len(skipped))
                 allowed_nav["url"] = target
@@ -464,7 +471,8 @@ def scan_website(url, text_model, visual_model, progress):
                     more, inaccessible = discover(links, final_url)
                     skipped.extend(inaccessible)
                     update_progress("Discovering relevant pages", pages_discovered=len(discovered),
-                                    pages_scanned=pages_scanned, findings_found=len(findings),
+                                    pages_scanned=pages_scanned, pages_attempted=pages_attempted,
+                                    findings_found=len(findings),
                                     skipped_pages=len(skipped))
                     if depth < max_depth:
                         for link in more:
@@ -478,6 +486,7 @@ def scan_website(url, text_model, visual_model, progress):
                                 heapq.heappush(queue, (priority, sequence, depth + 1, link))
                     update_progress("Classifying page content and checking visual signals",
                              pages_discovered=len(discovered), pages_scanned=pages_scanned,
+                             pages_attempted=pages_attempted,
                              page_limit=max_pages, depth=depth, findings_found=len(findings),
                              finding_categories=sorted({f["category"] for f in findings}),
                              skipped_pages=len(skipped))
@@ -518,6 +527,7 @@ def scan_website(url, text_model, visual_model, progress):
                 finally:
                     allowed_nav["url"] = None
             page_limit_reached = bool(queue and pages_scanned >= max_pages)
+            attempt_limit_reached = bool(queue and pages_attempted >= max_attempts)
             time_limit_reached = bool(queue and time.monotonic() >= deadline)
             if queue:
                 skipped.extend({"url": item[3], "reason": "Outside the page or time limit."} for item in queue[:30])
@@ -536,13 +546,15 @@ def scan_website(url, text_model, visual_model, progress):
                   for name, cap in CAPABILITIES.items()
                   if name not in {f["category"] for f in findings}]
     crawl = {"pages_discovered": len(discovered), "pages_scanned": pages_scanned,
+             "pages_attempted": pages_attempted, "max_page_attempts": max_attempts,
              "pages_inaccessible": len([x for x in skipped if "status" in x.get("reason", "") or "loaded" in x.get("reason", "")]),
              "pages_skipped": len(skipped), "max_pages": max_pages, "max_depth": max_depth,
              "max_depth_reached": max_depth_reached,
              "max_seconds": max_seconds, "page_limit_reached": page_limit_reached,
              "ocr_fallback_states": OCR_FALLBACK_STATE_LIMIT - ocr_budget[0],
              "ocr_fallback_state_limit": OCR_FALLBACK_STATE_LIMIT,
-             "time_limit_reached": time_limit_reached, "robots_txt_found": robots is not None,
+             "time_limit_reached": time_limit_reached, "attempt_limit_reached": attempt_limit_reached,
+             "robots_txt_found": robots is not None,
              "robots_rules_honored": robots is not None, "robots_blocked": len(robots_blocked),
              "sitemap_found": sitemap_found, "sitemap_urls_discovered": sitemap_count}
     return {"url": url, "pages": pages, "findings": findings[:60], "interactions": interactions,
