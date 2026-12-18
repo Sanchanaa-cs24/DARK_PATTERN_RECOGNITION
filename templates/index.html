@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#f6f5ef">
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='mark.svg') }}">
   <title>Dark Pattern Detector</title>
+  <script>try{if(localStorage.getItem('dark-pattern-detector.theme.v1')==='dark')document.documentElement.dataset.theme='dark'}catch{}</script>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <script defer src="{{ url_for('static', filename='app.js') }}"></script>
 </head>
@@ -36,6 +37,7 @@
       <a href="#history">History</a>
       <a href="#privacy">Privacy</a>
     </nav>
+    <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to dark mode" aria-pressed="false">Dark mode</button>
     <a class="header-cta" href="#detector">Start scanning <svg class="icon"><use href="#i-arrow"/></svg></a>
   </div>
 </header>
