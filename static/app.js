@@ -1,6 +1,21 @@
 const $ = id => document.getElementById(id);
 const API_BASE = String(window.DPD_API_BASE || '').replace(/\/+$/, '');
 const apiUrl = path => API_BASE + path;
+const THEME_KEY = 'dark-pattern-detector.theme.v1';
+const themeToggle = $('theme-toggle');
+function applyTheme(theme, save = false) {
+  const dark = theme === 'dark';
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  themeToggle.textContent = dark ? 'Light mode' : 'Dark mode';
+  themeToggle.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+  themeToggle.setAttribute('aria-pressed', String(dark));
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#141512' : '#f8f7ef');
+  if (save) { try { localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light'); } catch {} }
+}
+let initialTheme = 'light';
+try { initialTheme = localStorage.getItem(THEME_KEY) || 'light'; } catch {}
+applyTheme(initialTheme);
+themeToggle.addEventListener('click', () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', true));
 const SAVED_REPORTS_KEY = 'dark-pattern-detector.saved-reports.v1';
 const readSavedReports = () => {
   try { const rows = JSON.parse(localStorage.getItem(SAVED_REPORTS_KEY) || '[]'); return Array.isArray(rows) ? rows : []; }
