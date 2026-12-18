@@ -372,13 +372,15 @@ def scan_website(url, text_model, visual_model, progress):
                 if target in requested:
                     continue
                 requested.add(target)
-                update_progress("Loading website" if not pages_scanned else "Loading an additional page",
+                update_progress("Connecting to website" if not pages_scanned else "Loading an additional page",
                          pages_discovered=len(discovered), pages_scanned=pages_scanned,
-                         page_limit=max_pages, depth=depth)
+                         page_limit=max_pages, depth=depth, findings_found=len(findings),
+                         skipped_pages=len(skipped))
                 allowed_nav["url"] = target
                 try:
                     response = page.goto(target, wait_until="domcontentloaded", timeout=15000)
-                    # Bounded hydration wait for JavaScript-rendered pages.
+                    # Allow a bounded hydration window for client-rendered
+                    # storefronts without waiting indefinitely on trackers.
                     try:
                         page.wait_for_load_state("networkidle", timeout=1200)
                     except PlaywrightError:
@@ -446,7 +448,7 @@ def scan_website(url, text_model, visual_model, progress):
                             page.wait_for_timeout(300)
                             final_url = parse_url(page.url)
                             allowed_nav["url"] = None
-                    progress("Inspecting page content and visual elements")
+                    progress("Extracting visible text and interface elements")
                     index = len(pages)
                     state, found, links = inspect_state(page, text_model, visual_model, "Initial page" if not pages else "Additional page", index, final_url, ocr_budget)
                     pages.append(state)
@@ -461,6 +463,9 @@ def scan_website(url, text_model, visual_model, progress):
                         continue
                     more, inaccessible = discover(links, final_url)
                     skipped.extend(inaccessible)
+                    update_progress("Discovering relevant pages", pages_discovered=len(discovered),
+                                    pages_scanned=pages_scanned, findings_found=len(findings),
+                                    skipped_pages=len(skipped))
                     if depth < max_depth:
                         for link in more:
                             discovered.add(link)
@@ -471,9 +476,11 @@ def scan_website(url, text_model, visual_model, progress):
                                 sequence += 1
                                 priority = 0 if RELEVANT.search(link) else 2
                                 heapq.heappush(queue, (priority, sequence, depth + 1, link))
-                    update_progress("Inspecting page content and visual elements",
+                    update_progress("Classifying page content and checking visual signals",
                              pages_discovered=len(discovered), pages_scanned=pages_scanned,
-                             page_limit=max_pages, depth=depth)
+                             page_limit=max_pages, depth=depth, findings_found=len(findings),
+                             finding_categories=sorted({f["category"] for f in findings}),
+                             skipped_pages=len(skipped))
                     # Expand only native disclosure widgets. No forms or buttons are submitted.
                     expanded = page.evaluate("""() => {
                       const nodes = Array.from(document.querySelectorAll('details:not([open])'))
@@ -518,10 +525,13 @@ def scan_website(url, text_model, visual_model, progress):
             context.close()
         finally:
             browser.close()
-    update_progress("Preparing report")
+    update_progress("Preparing report", pages_discovered=len(discovered), pages_scanned=pages_scanned,
+                    findings_found=len(findings), finding_categories=sorted({f["category"] for f in findings}),
+                    skipped_pages=len(skipped))
     findings.extend(repeated_prompts(pages))
-    if not pages and not errors:
-        errors.append("No public page could be inspected. Check that the URL is reachable without sign-in.")
+    if not pages:
+        if not errors:
+            errors.append("No public page could be inspected. Check that the URL is reachable without sign-in.")
     unassessed = [{"category": name, "status": "Cannot determine", "reason": "Requires additional evidence. " + cap[1]}
                   for name, cap in CAPABILITIES.items()
                   if name not in {f["category"] for f in findings}]
@@ -545,3 +555,4 @@ def scan_website(url, text_model, visual_model, progress):
                             "POST requests, frames and WebSockets are blocked; dynamic content may be incomplete.",
                             "Text scores are trained on e-commerce snippets. Rules describe observations, not intent.",
                             "No claim is made about hidden checkout, billing or cancellation flows."]}
+

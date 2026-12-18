@@ -208,13 +208,16 @@ function renderReport(data, historical = false) {
 }
 async function runAnalysis() {
   if (!file || busy) return;
-  setBusy(true); message('Checking text, layout and QR codes. This may take a minute.');
+  setBusy(true); message(qrMode ? 'Reading QR code and checking its destination.' : 'Uploading screenshot for analysis…');
   $('results').hidden = true; report = null;
   try {
     const form = new FormData(); form.append('image', file);
-    const response = await fetch(apiUrl(qrMode ? '/api/qr' : '/api/screenshot'), {method:'POST', body:form});
-    const data = await response.json();
+    const response = qrMode
+      ? await fetchWithTimeout(apiUrl('/api/qr'), {method:'POST', body:form}, 90000)
+      : await fetchWithTimeout(apiUrl('/api/screenshot/scan'), {method:'POST', body:form}, 90000);
+    let data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Analysis failed.');
+    if (!qrMode) data = await waitForJob(data.job_id, Date.now() + 3 * 60 * 1000);
     report = data; message('Analysis complete.'); renderReport(data);
   } catch (err) {
     message(err.message || 'Could not reach the local analysis service.');
@@ -366,6 +369,62 @@ async function fetchJobStatus(url) {
   }
   throw lastError || new Error('The scan server is unavailable. No result was produced. Try again shortly.');
 }
+function showJobProgress(data) {
+  const detail = [];
+  if (data.pages_scanned !== undefined) detail.push(`${data.pages_scanned}/${data.pages_discovered || 0} pages`);
+  if (data.findings_found !== undefined) detail.push(`${data.findings_found} signals`);
+  if (data.skipped_pages) detail.push(`${data.skipped_pages} skipped`);
+  if (data.elapsed_seconds !== undefined) detail.push(`${Math.floor(data.elapsed_seconds)}s`);
+  if (data.text_lines !== undefined) detail.push(`${data.text_lines} text lines`);
+  message(data.stage + (detail.length ? ' · ' + detail.join(' · ') : ''));
+}
+async function pollJob(jobId, deadline) {
+  const url = apiUrl('/api/jobs/' + encodeURIComponent(jobId));
+  while (Date.now() < deadline) {
+    const response = await fetchJobStatus(url);
+    const data = await response.json();
+    if (!response.ok || data.status === 'failed') throw new Error(data.error || 'Scan failed.');
+    showJobProgress(data);
+    if (data.status === 'complete') return data.report;
+    await new Promise(resolve => setTimeout(resolve, 1500));
+  }
+  throw new Error('The scan exceeded its time limit. No complete report was returned.');
+}
+function waitForJob(jobId, deadline) {
+  if (typeof EventSource === 'undefined') return pollJob(jobId, deadline);
+  return new Promise((resolve, reject) => {
+    const url = apiUrl('/api/jobs/' + encodeURIComponent(jobId) + '/events');
+    const source = new EventSource(url);
+    let errors = 0, done = false;
+    const timer = setTimeout(() => finish(reject, new Error('The scan exceeded its time limit. No complete report was returned.')),
+      Math.max(1000, deadline - Date.now()));
+    function finish(callback, value) {
+      if (done) return;
+      done = true; clearTimeout(timer); source.close(); callback(value);
+    }
+    async function fallback() {
+      try { finish(resolve, await pollJob(jobId, deadline)); }
+      catch (error) { finish(reject, error); }
+    }
+    source.onopen = () => { errors = 0; };
+    source.onmessage = event => {
+      try {
+        const data = JSON.parse(event.data);
+        showJobProgress(data);
+        if (data.status === 'failed') finish(reject, new Error(data.error || 'Scan failed.'));
+        else if (data.status === 'complete') finish(resolve, data.report);
+      } catch (error) {
+        if (error instanceof SyntaxError) finish(reject, new Error('The scan returned an invalid progress update.'));
+      }
+    };
+    source.onerror = () => {
+      if (done) return;
+      errors += 1;
+      message('Progress connection interrupted; reconnecting…');
+      if (errors >= 3) { source.close(); fallback(); }
+    };
+  });
+}
 document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => switchMode(b.dataset.mode)));
   $('website-cta').addEventListener('click', () => {
     switchMode('website');
@@ -382,19 +441,8 @@ $('url-form').addEventListener('submit', async e => {
       body:JSON.stringify({url:$('url-input').value.trim()})});
     const job = await response.json();
     if (!response.ok) throw new Error(job.error || 'Unable to start scan.');
-    while (Date.now() < scanDeadline) {
-      const status = await fetchJobStatus(apiUrl('/api/jobs/' + encodeURIComponent(job.job_id)));
-      const data = await status.json();
-      if (!status.ok || data.status === 'failed') throw new Error(data.error || 'Scan failed.');
-      message(data.pages_scanned !== undefined
-        ? `${data.stage} · ${data.pages_scanned} scanned / ${data.pages_discovered || 0} discovered`
-        : data.stage);
-      if (data.status === 'complete') {
-        report = data.report; renderReport(report); message('Website report ready.'); return;
-      }
-      await new Promise(resolve => setTimeout(resolve, 1000));
-    }
-    throw new Error('This scan exceeded five minutes. It may still be finishing in the background; check the app terminal before submitting it again.');
+    report = await waitForJob(job.job_id, scanDeadline);
+    renderReport(report); message('Website report ready.'); return;
   } catch (err) { message(err.message || 'Could not reach the scanner.'); }
   finally { setBusy(false); }
 });

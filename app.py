@@ -6,7 +6,7 @@ from pathlib import Path
 
 import joblib
 import numpy as np
-from flask import Flask, Request, jsonify, render_template, request
+from flask import Flask, Request, Response, jsonify, render_template, request, stream_with_context
 from PIL import Image, ImageOps, UnidentifiedImageError
 from werkzeug.exceptions import RequestEntityTooLarge
 
@@ -70,7 +70,7 @@ def cors_headers(response):
     if origin and origin in CORS_ORIGINS:
         response.headers["Access-Control-Allow-Origin"] = origin
         response.headers["Access-Control-Allow-Methods"] = "GET, POST, DELETE, OPTIONS"
-        response.headers["Access-Control-Allow-Headers"] = "Content-Type"
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type, Last-Event-ID"
         response.headers["Vary"] = "Origin"
     return response
 
@@ -114,20 +114,8 @@ def analyze_upload():
         if request.path == "/api/qr":
             result = {"findings": [], "unassessed": [], "text_lines": 0}
             return jsonify(reports.remember(add_codes(result, codes, rgb), "QR"))
-        buf = io.BytesIO()
-        Image.fromarray(ocr_image(rgb)).save(buf, format="PNG")
-        proc = subprocess.run(["node", str(ROOT / "ocr.cjs")], input=buf.getvalue(),
-                              capture_output=True, timeout=75, cwd=ROOT, check=False)
-        if proc.returncode:
-            app.logger.error("Local OCR failed (exit %s)", proc.returncode)
-            return jsonify(error="Local OCR failed. Check the Node.js dependencies."), 503
-        import json
-        data = json.loads(proc.stdout)
-        lines = ocr_lines(data.get("tsv"))
-        result = analyze(rgb, lines, model, codes, visual_model)
-        result["text_lines"] = len(lines)
-        result["ocr_language"] = "English"
-        return jsonify(reports.remember(add_codes(result, codes, rgb), "Screenshot"))
+        result = analyze_screenshot_rgb(rgb, lambda *_args, **_kwargs: None)
+        return jsonify(reports.remember(result, "Screenshot"))
     except subprocess.TimeoutExpired:
         return jsonify(error="OCR timed out. Try a smaller screenshot."), 504
     except (ValueError, OSError):
@@ -135,6 +123,59 @@ def analyze_upload():
         return jsonify(error="Analysis failed. Check the local installation."), 503
     finally:
         slots.release()
+
+
+def analyze_screenshot_rgb(rgb, progress):
+    progress("Checking QR codes")
+    codes = qr_values(rgb)
+    progress("Extracting screenshot text with local OCR")
+    buf = io.BytesIO()
+    Image.fromarray(ocr_image(rgb)).save(buf, format="PNG")
+    proc = subprocess.run(["node", str(ROOT / "ocr.cjs")], input=buf.getvalue(),
+                          capture_output=True, timeout=75, cwd=ROOT, check=False)
+    if proc.returncode:
+        raise OSError("Local OCR failed. Check the Node.js dependencies.")
+    import json
+    data = json.loads(proc.stdout)
+    lines = ocr_lines(data.get("tsv"))
+    progress("Running text and visual classification", text_lines=len(lines))
+    result = analyze(rgb, lines, model, codes, visual_model)
+    result["text_lines"] = len(lines)
+    result["ocr_language"] = "English"
+    progress("Validating findings", findings_found=len(result.get("findings", [])))
+    return add_codes(result, codes, rgb)
+
+
+@app.post("/api/screenshot/scan")
+def screenshot_scan():
+    upload = request.files.get("image")
+    if not upload or not upload.filename:
+        return jsonify(error="Choose an image to analyze."), 400
+    content = upload.stream.read(app.config["MAX_CONTENT_LENGTH"] + 1)
+    if len(content) > app.config["MAX_CONTENT_LENGTH"]:
+        return jsonify(error="Image exceeds the 10 MB limit."), 413
+    try:
+        with Image.open(io.BytesIO(content)) as image:
+            if image.format not in {"PNG", "JPEG", "WEBP"}:
+                return jsonify(error="Use a PNG, JPG or WebP image."), 400
+            if image.width * image.height > Image.MAX_IMAGE_PIXELS:
+                return jsonify(error="Image exceeds the 20 megapixel limit."), 400
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
+        return jsonify(error="This image could not be read safely."), 400
+
+    def task(progress):
+        progress("Preprocessing screenshot")
+        try:
+            with Image.open(io.BytesIO(content)) as image:
+                rgb = np.array(ImageOps.exif_transpose(image).convert("RGB"))
+        except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError) as exc:
+            raise jobs.ScanInputError("This image could not be read safely.") from exc
+        return analyze_screenshot_rgb(prepare_image(rgb), progress)
+
+    key = jobs.start_task(task, "Screenshot")
+    if not key:
+        return jsonify(error="The detector is busy. Please try again shortly."), 503
+    return jsonify(job_id=key), 202
 
 
 def add_codes(result, codes, rgb):
@@ -173,6 +214,20 @@ def job_status(key):
     return (jsonify(job), 200) if job else (jsonify(error="The scan was interrupted before a report was saved. The backend may have restarted or the scan expired; wait for the scanner to recover and try again."), 404)
 
 
+@app.get("/api/jobs/<key>/events")
+def job_events(key):
+    if not jobs.get(key):
+        return jsonify(error="The scan was interrupted before a report was saved. The backend may have restarted or the scan expired; try again."), 404
+    try:
+        last_id = max(0, int(request.headers.get("Last-Event-ID", "0")))
+    except ValueError:
+        last_id = 0
+    response = Response(stream_with_context(jobs.events(key, last_id)), mimetype="text/event-stream")
+    response.headers["Cache-Control"] = "no-cache, no-transform"
+    response.headers["X-Accel-Buffering"] = "no"
+    return response
+
+
 @app.get("/api/history")
 def history_list():
     return jsonify(reports.list_history())
@@ -203,4 +258,5 @@ def history_delete(key):
 
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=int(os.environ.get("PORT", "5000")), threaded=True)
+
 
