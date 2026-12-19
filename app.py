@@ -109,11 +109,38 @@ def analyze_upload():
     rgb = prepare_image(rgb)
     if not slots.acquire(blocking=False):
         return jsonify(error="The detector is busy. Please try again shortly."), 503
+    slot_held = True
     try:
         codes = qr_values(rgb)
         if request.path == "/api/qr":
             result = {"findings": [], "unassessed": [], "text_lines": 0}
-            return jsonify(reports.remember(add_codes(result, codes, rgb), "QR"))
+            result = add_codes(result, codes, rgb)
+            urls = []
+            for code in result["qr_codes"]:
+                if code["payload_type"] == "website URL":
+                    try:
+                        urls.append(parse_url(code["text"]))
+                    except UnsafeURL as exc:
+                        code["destination"] = {"valid": False, "url": None, "note": str(exc), "flags": ["blocked"]}
+            urls = list(dict.fromkeys(urls))
+            if len(urls) > 1:
+                return jsonify(error="This image contains multiple website QR codes. Upload one QR code at a time."), 422
+            if urls:
+                target = urls[0]
+                # Release this upload slot before queueing: the browser job acquires the same semaphore.
+                slots.release()
+                slot_held = False
+                def task(progress):
+                    scanned = scan_website(target, model, visual_model, progress)
+                    scanned["qr_codes"] = result["qr_codes"]
+                    scanned["scan_source"] = "QR"
+                    return scanned
+                key = jobs.start_task(task, "Website", require_pages=True)
+                if not key:
+                    return jsonify(error="The detector is busy. Please try again shortly."), 503
+                return jsonify(job_id=key, scan_source="QR", destination=target), 202
+            result["scan_source"] = "QR"
+            return jsonify(reports.remember(result, "QR"))
         result = analyze_screenshot_rgb(rgb, lambda *_args, **_kwargs: None)
         return jsonify(reports.remember(result, "Screenshot"))
     except subprocess.TimeoutExpired:
@@ -122,7 +149,8 @@ def analyze_upload():
         app.logger.exception("Local analysis failed")
         return jsonify(error="Analysis failed. Check the local installation."), 503
     finally:
-        slots.release()
+        if slot_held:
+            slots.release()
 
 
 def analyze_screenshot_rgb(rgb, progress):
@@ -185,15 +213,17 @@ def add_codes(result, codes, rgb):
     for q in codes:
         x, y, w, h = q["box"]
         text = q["text"]
-        if re.match(r"^www\.", text, re.I):
-            destination = destination_preview("https://" + text)
+        is_web = bool(re.match(
+            r"^(?:https?://\S+|www\.\S+|(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?(?:[/?#]|$))",
+            text, re.I))
+        normalized = "https://" + text if re.match(r"^www\.", text, re.I) else text
+        destination = destination_preview(normalized) if is_web else None
+        if destination and re.match(r"^www\.", text, re.I):
             destination["note"] += " HTTPS was assumed for this www address."
-        else:
-            destination = destination_preview(text) if re.match(r"^[a-z][a-z0-9+.-]*:", text, re.I) else None
         result["qr_codes"].append({"text": text, "destination": destination,
+                                  "payload_type": "website URL" if is_web else "non-URL data",
                                   "box": [x/width, y/height, w/width, h/height]})
     return result
-
 
 @app.post("/api/url/scan")
 def url_scan():

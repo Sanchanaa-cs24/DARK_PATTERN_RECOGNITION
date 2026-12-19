@@ -138,17 +138,22 @@ function renderReport(data, historical = false) {
   $('save-report').hidden = historical || !data.report_id;
   $('save-report').disabled = false; $('save-report').textContent = 'Save to history';
   const outcome = overview.outcome || overview.risk;
-  $('summary').textContent = outcome === 'No patterns detected'
+  const outcomeMessage = outcome === 'No Dark Patterns Detected'
     ? `The inspected content produced no sufficiently supported dark-pattern signals. ${overview.pages_inspected || data.pages?.length || 0} page states were inspected${overview.coverage_complete === false ? ' with partial crawl coverage' : ''}; this does not establish that the full site is free of patterns.`
-    : outcome === 'Potential'
+    : outcome === 'Dark Patterns Detected'
       ? `${count} potential finding(s)${observations.length ? ` and ${observations.length} separate observation(s)` : ''} need human review. Scores describe model signals and do not establish deceptive intent.`
       : outcome === 'Detected'
         ? `${count} finding(s) met the detector's supported evidence criteria.`
         : 'The scan did not gather enough readable evidence for a reliable result. Check the scan limitations and try another public page.';
+  $('summary').textContent = data.scan_type === 'QR'
+    ? (data.qr_codes?.length ? 'QR code decoded. Its destination was not opened.' : 'No QR code was detected in this image.')
+    : (data.scan_source === 'QR' ? 'QR destination scanned with the website crawler. ' : '') + outcomeMessage;
   if (!count) {
     const empty = el('div','empty-state');
-    empty.append(el('h3','',observations.length ? 'No supported category finding' : outcome === 'No patterns detected' ? 'No patterns detected in inspected content' : 'Insufficient evidence'),
-      el('p','',observations.length ? 'Review the separate observations above. Verify each claim independently.' : outcome === 'No patterns detected' ? 'The pages inspected did not contain evidence that met the detector criteria.' : 'Try a clearer screenshot or another public page.'));
+    const qrDecoded = data.scan_type === 'QR' && Boolean(data.qr_codes?.length);
+    const qrEmpty = data.scan_type === 'QR' && !qrDecoded;
+    empty.append(el('h3','',qrDecoded ? 'QR code decoded' : qrEmpty ? 'No QR code detected' : observations.length ? 'No supported category finding' : outcome === 'No Dark Patterns Detected' ? 'No dark patterns detected in inspected content' : 'Insufficient evidence'),
+      el('p','',qrDecoded ? 'The decoded content is shown below. Website URLs are scanned automatically.' : qrEmpty ? 'Try a sharper image with all four edges visible.' : observations.length ? 'Review the separate observations above. Verify each claim independently.' : outcome === 'No Dark Patterns Detected' ? 'The pages inspected did not contain evidence that met the detector criteria.' : 'Try a clearer screenshot or another public page.'));
     $('findings').append(empty);
   }
   data.findings.forEach((f, index) => {
@@ -188,10 +193,10 @@ function renderReport(data, historical = false) {
   }
   (data.qr_codes || []).forEach(q => {
     const box = el('div','empty-state qr-result');
-    box.append(el('h3','','Decoded QR content'), el('p','',q.text), el('p','','Destination was not opened.'));
+    box.append(el('h3','','Decoded QR content'), el('p','',q.text), el('p','',data.scan_source === 'QR' ? 'Website destination scanned below.' : 'Destination was not opened.'));
     if (q.destination) {
       box.append(el('p','',q.destination.note), el('p','', (q.destination.flags || []).join(' · ')));
-      if (q.destination.valid) {
+      if (q.destination.valid && data.scan_source !== 'QR') {
         const scan = el('button','browse','Review website scan');
         scan.type = 'button'; scan.onclick = () => {
           switchMode('website'); $('url-input').value = q.destination.url;
@@ -221,7 +226,7 @@ async function runAnalysis() {
       : await fetchWithTimeout(apiUrl('/api/screenshot/scan'), {method:'POST', body:form}, 90000);
     let data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Analysis failed.');
-    if (!qrMode) data = await waitForJob(data.job_id, Date.now() + 3 * 60 * 1000);
+    if (data.job_id) data = await waitForJob(data.job_id, Date.now() + 5 * 60 * 1000);
     report = data; message('Analysis complete.'); renderReport(data);
   } catch (err) {
     message(err.message || 'Could not reach the local analysis service.');

@@ -34,16 +34,16 @@ def summarize(report):
     crawl = report.get("crawl", {})
     visible_text = sum(int(p.get("text_chars", 0) or 0) for p in pages)
     has_inspected_content = bool(pages) and any(int(p.get("model_candidate_count", 0) or 0) > 0 for p in pages)
-    if findings:
-        outcome = "Potential"
-    elif observations:
-        outcome = "Potential"
+    if scan_type == "QR":
+        outcome = "QR code decoded" if report.get("qr_codes") else "No QR code detected"
+    elif findings:
+        outcome = "Dark Patterns Detected"
     elif report.get("errors") and not has_inspected_content:
         outcome = "Inconclusive"
     elif scan_type == "Website" and has_inspected_content:
-        outcome = "No patterns detected"
+        outcome = "No Dark Patterns Detected"
     elif scan_type == "Screenshot" and report.get("text_lines", 0) > 0:
-        outcome = "No patterns detected"
+        outcome = "No Dark Patterns Detected"
     else:
         outcome = "Inconclusive"
     risk = ("High" if levels["High"] else "Medium" if levels["Medium"] else

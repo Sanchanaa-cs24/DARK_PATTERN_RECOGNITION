@@ -62,19 +62,57 @@ def ocr_image(rgb):
 
 
 def qr_values(rgb):
+    """Decode QR codes after bounded grayscale, orientation and scale retries."""
     detector = cv2.QRCodeDetector()
-    values = []
-    try:
-        ok, decoded, points, _ = detector.detectAndDecodeMulti(cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
-        if ok and points is not None:
-            for value, polygon in zip(decoded, points):
-                if value:
-                    x, y, w, h = cv2.boundingRect(polygon.astype(np.float32))
-                    values.append({"text": value[:2048], "box": [x, y, w, h]})
-    except cv2.error:
-        pass
-    return values
+    height, width = rgb.shape[:2]
+    bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+    variants = [(bgr, 0, 1), (gray, 0, 1)]
+    for turns, rotation in ((1, cv2.ROTATE_90_CLOCKWISE),
+                            (2, cv2.ROTATE_180),
+                            (3, cv2.ROTATE_90_COUNTERCLOCKWISE)):
+        variants.append((cv2.rotate(gray, rotation), turns, 1))
+    if max(height, width) <= 1600 and min(height, width) <= 900:
+        variants.append((cv2.resize(bgr, None, fx=2, fy=2, interpolation=cv2.INTER_NEAREST), 0, 2))
 
+    values, seen = [], set()
+
+    def add(decoded, polygon, turns, scale):
+        if not decoded or decoded in seen or polygon is None:
+            return
+        restored = []
+        for px, py in np.asarray(polygon, dtype=np.float32).reshape(-1, 2):
+            x, y = float(px) / scale, float(py) / scale
+            if turns == 1:
+                x, y = y, height - 1 - x
+            elif turns == 2:
+                x, y = width - 1 - x, height - 1 - y
+            elif turns == 3:
+                x, y = width - 1 - y, x
+            restored.append([x, y])
+        x, y, w, h = cv2.boundingRect(np.asarray(restored, dtype=np.float32))
+        values.append({"text": decoded[:2048], "box": [x, y, w, h]})
+        seen.add(decoded)
+
+    for image, turns, scale in variants:
+        try:
+            ok, decoded, points, _ = detector.detectAndDecodeMulti(image)
+            if ok and points is not None:
+                for text, polygon in zip(decoded, points):
+                    add(text, polygon, turns, scale)
+        except cv2.error:
+            pass
+        if values:
+            break
+        try:
+            text, points, _ = detector.detectAndDecode(image)
+            if points is not None:
+                add(text, points[0], turns, scale)
+        except cv2.error:
+            pass
+        if values:
+            break
+    return values
 
 def ocr_lines(tsv):
     import csv
