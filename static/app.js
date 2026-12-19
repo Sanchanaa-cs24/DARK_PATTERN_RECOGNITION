@@ -14,10 +14,147 @@ const el = (tag, cls, text) => {
 };
 let mode = 'screenshot', qrMode = false;
 let file = null, objectUrl = null, report = null, busy = false, catalog = [], filter = 'All';
+let cameraStream = null, cameraTimer = null, cameraRun = 0, cameraDetector = null;
 const message = text => { $('message').textContent = text; };
+
+function stopQrCamera() {
+  cameraRun++;
+  if (cameraTimer) clearTimeout(cameraTimer);
+  cameraTimer = null;
+  cameraDetector = null;
+  if (cameraStream) cameraStream.getTracks().forEach(track => track.stop());
+  cameraStream = null;
+  $('qr-video').srcObject = null;
+  $('qr-camera').hidden = true;
+  $('camera-start').hidden = mode !== 'qr';
+  $('camera-start').disabled = busy;
+}
+function normalizeQrUrl(value) {
+  const text = String(value || '').trim();
+  const candidate = /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : 'https://' + text;
+  const url = new URL(candidate);
+  if (!['http:', 'https:'].includes(url.protocol) || !url.hostname.includes('.')) throw new Error('This QR code does not contain a valid website URL.');
+  return url.href;
+}
+async function submitDecodedQrUrl(value) {
+  let url;
+  try { url = normalizeQrUrl(value); }
+  catch (error) { stopQrCamera(); message(error.message); return; }
+  stopQrCamera();
+  switchMode('website');
+  $('url-input').value = url;
+  message('QR code detected. Scanning its website destination…');
+  $('url-form').requestSubmit();
+}
+async function scanCameraFrame(runId) {
+  if (!cameraStream || runId !== cameraRun || busy) return;
+  const video = $('qr-video');
+  if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth) {
+    cameraTimer = setTimeout(() => scanCameraFrame(runId), 350);
+    return;
+  }
+  try {
+    if (cameraDetector) {
+      const codes = await cameraDetector.detect(video);
+      const value = codes.find(code => code.rawValue)?.rawValue;
+      if (value) { await submitDecodedQrUrl(value); return; }
+    } else {
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+      canvas.getContext('2d').drawImage(video, 0, 0);
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.82));
+      if (blob && runId === cameraRun) {
+        const form = new FormData();
+        form.append('image', new File([blob], 'camera-qr.jpg', {type:'image/jpeg'}));
+        const response = await fetchWithTimeout(apiUrl('/api/qr'), {method:'POST',body:form}, 30000);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'The camera image could not be scanned.');
+        if (data.job_id) {
+          stopQrCamera(); setBusy(true); message('QR code detected. Scanning its website destination…');
+          try { report = await waitForJob(data.job_id, Date.now() + 5 * 60 * 1000); renderReport(report); message('QR destination scan complete.'); }
+          finally { setBusy(false); }
+          return;
+        }
+        if (data.qr_codes?.length) {
+          stopQrCamera(); report = data; renderReport(report); message('QR code decoded.');
+          return;
+        }
+      }
+    }
+  } catch (error) {
+    if (runId !== cameraRun) return;
+    if (error.name === 'NotFoundError' || /no qr code/i.test(error.message || '')) {
+      // Keep looking; most frames do not contain a readable QR code.
+    } else {
+      $('qr-camera-status').textContent = error.message || 'Could not read this camera frame.';
+    }
+  }
+  if (runId === cameraRun && cameraStream) cameraTimer = setTimeout(() => scanCameraFrame(runId), cameraDetector ? 250 : 1000);
+}
+async function startQrCamera() {
+  if (busy || cameraStream) return;
+  if (!navigator.mediaDevices?.getUserMedia) {
+    message('Camera access is unavailable. Open this site over HTTPS or use Upload QR Code.');
+    return;
+  }
+  const runId = ++cameraRun;
+  $('camera-start').disabled = true;
+  $('qr-camera').hidden = false;
+  $('qr-camera-status').textContent = 'Requesting camera permission…';
+  message('');
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});
+    if (runId !== cameraRun) { stream.getTracks().forEach(track => track.stop()); return; }
+    cameraStream = stream;
+    $('qr-video').srcObject = stream;
+    await $('qr-video').play();
+    if ('BarcodeDetector' in window) {
+      try { cameraDetector = new BarcodeDetector({formats:['qr_code']}); } catch { cameraDetector = null; }
+    }
+    $('camera-capture').hidden = Boolean(cameraDetector);
+    $('qr-camera-status').textContent = cameraDetector
+      ? 'Point the camera at a QR code. Scanning starts automatically.'
+      : 'Point the camera at a QR code, then choose Capture and scan.';
+    $('camera-start').hidden = true;
+    scanCameraFrame(runId);
+  } catch (error) {
+    stopQrCamera();
+    const guidance = error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError'
+      ? 'Camera permission was denied. Allow camera access in your browser settings, or use Upload QR Code.'
+      : error.name === 'NotFoundError' || error.name === 'DevicesNotFoundError'
+        ? 'No camera was found on this device. Use Upload QR Code instead.'
+        : error.name === 'NotReadableError' || error.name === 'TrackStartError'
+          ? 'The camera is busy or unavailable. Close other apps using it and try again.'
+          : 'Could not open the camera. Check browser permissions, or use Upload QR Code.';
+    message(guidance);
+  } finally {
+    if (runId === cameraRun) $('camera-start').disabled = busy;
+  }
+}
+async function captureQrCameraFrame() {
+  if (!cameraStream || busy) return;
+  try {
+    const video = $('qr-video');
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+    if (!blob) throw new Error('Could not capture a camera frame. Try again.');
+    stopQrCamera();
+    const form = new FormData(); form.append('image', new File([blob], 'camera-qr.jpg', {type:'image/jpeg'}));
+    setBusy(true); message('Checking the camera image for a QR code…');
+    const response = await fetchWithTimeout(apiUrl('/api/qr'), {method:'POST',body:form}, 90000);
+    let data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'The QR code could not be scanned.');
+    if (data.job_id) data = await waitForJob(data.job_id, Date.now() + 5 * 60 * 1000);
+    report = data; renderReport(report); message('QR scan complete.');
+  } catch (error) { message(error.message || 'Could not scan this camera image.'); }
+  finally { setBusy(false); }
+}
 
 function setFile(next) {
   if (busy || !next) return;
+  if (cameraStream) stopQrCamera();
   if (!['image/png', 'image/jpeg', 'image/webp'].includes(next.type)) {
     message('Choose a PNG, JPG or WebP image.'); return;
   }
@@ -44,6 +181,10 @@ function clearFile() {
   $('selection').hidden = true; $('results').hidden = true; message('');
 }
 $('file-input').addEventListener('change', e => setFile(e.target.files[0]));
+$('camera-start').addEventListener('click', startQrCamera);
+$('camera-stop').addEventListener('click', () => { stopQrCamera(); message('Camera scanner closed.'); });
+$('camera-capture').addEventListener('click', captureQrCameraFrame);
+window.addEventListener('pagehide', stopQrCamera);
 $('clear').addEventListener('click', clearFile);
 const zone = $('dropzone');
 ['dragenter', 'dragover'].forEach(name => zone.addEventListener(name, e => {
@@ -58,7 +199,7 @@ window.addEventListener('drop', e => e.preventDefault());
 
 function setBusy(value) {
   busy = value;
-  ['run', 'clear', 'sample', 'file-input', 'url-run', 'url-input'].forEach(id => { $(id).disabled = value; });
+  ['run', 'clear', 'sample', 'file-input', 'url-run', 'url-input', 'camera-start', 'camera-capture'].forEach(id => { if ($(id)) $(id).disabled = value; });
   document.querySelectorAll('[data-mode]').forEach(b => { b.disabled = value; });
   $('run').textContent = value ? 'Analyzing…' : 'Analyze image';
 }
@@ -346,6 +487,8 @@ function switchMode(next) {
   $('dropzone').hidden = next === 'website';
   $('sample').hidden = next !== 'screenshot';
   $('drop-title').textContent = next === 'qr' ? 'Drop your QR image here' : 'Drop your screenshot here';
+  $('upload-label').textContent = next === 'qr' ? 'Upload QR Code' : 'Browse files';
+  $('camera-start').hidden = next !== 'qr';
 }
 async function fetchWithTimeout(url, options = {}, timeoutMs = 90000) {
   const controller = new AbortController();

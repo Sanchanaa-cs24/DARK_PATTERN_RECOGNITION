@@ -97,9 +97,18 @@
         <div id="dropzone" class="dropzone">
           <span class="upload-icon"><svg class="icon"><use href="#i-upload"/></svg></span>
           <div class="drop-copy"><b id="drop-title">Drop your screenshot here</b><span>PNG, JPG or WebP · up to 10 MB</span></div>
-          <label class="browse" for="file-input">Browse files</label>
+          <label id="upload-label" class="browse" for="file-input">Browse files</label>
           <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only">
         </div>
+        <button id="camera-start" class="browse camera-start" type="button" hidden>Scan QR Code</button>
+        <section id="qr-camera" class="qr-camera" hidden aria-label="Live QR code scanner">
+          <video id="qr-video" autoplay playsinline muted aria-label="Camera preview for QR scanning"></video>
+          <p id="qr-camera-status" role="status" aria-live="polite">Point the camera at a QR code.</p>
+          <div class="qr-camera-actions">
+            <button id="camera-capture" class="browse" type="button" hidden>Capture and scan</button>
+            <button id="camera-stop" class="browse" type="button">Stop camera</button>
+          </div>
+        </section>
         <div id="selection" class="selection" hidden>
           <img id="thumb" alt="Selected screenshot preview">
           <div class="selected-info"><b id="filename"></b><span id="filesize"></span></div>
