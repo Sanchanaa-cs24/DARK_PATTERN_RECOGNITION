@@ -94,13 +94,13 @@
           <button id="url-run" class="primary" type="submit">Scan website <svg class="icon"><use href="#i-arrow"/></svg></button></div>
             <p>Inspects up to 4 public pages up to two links deep. No forms, purchases or sign-ins are submitted.</p>
         </form>
+        <div class="camera-start-row"><button id="camera-start" class="browse camera-start" type="button" hidden>Scan QR Code</button></div>
         <div id="dropzone" class="dropzone">
           <span class="upload-icon"><svg class="icon"><use href="#i-upload"/></svg></span>
           <div class="drop-copy"><b id="drop-title">Drop your screenshot here</b><span>PNG, JPG or WebP · up to 10 MB</span></div>
           <label id="upload-label" class="browse" for="file-input">Browse files</label>
           <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only">
         </div>
-        <button id="camera-start" class="browse camera-start" type="button" hidden>Scan QR Code</button>
         <section id="qr-camera" class="qr-camera" hidden aria-label="Live QR code scanner">
           <video id="qr-video" autoplay playsinline muted aria-label="Camera preview for QR scanning"></video>
           <p id="qr-camera-status" role="status" aria-live="polite">Point the camera at a QR code.</p>
