@@ -1,21 +1,6 @@
 const $ = id => document.getElementById(id);
 const API_BASE = String(window.DPD_API_BASE || '').replace(/\/+$/, '');
 const apiUrl = path => API_BASE + path;
-const THEME_KEY = 'dark-pattern-detector.theme.v1';
-const themeToggle = $('theme-toggle');
-function applyTheme(theme, save = false) {
-  const dark = theme === 'dark';
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  themeToggle.textContent = dark ? 'Light mode' : 'Dark mode';
-  themeToggle.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
-  themeToggle.setAttribute('aria-pressed', String(dark));
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#141512' : '#f8f7ef');
-  if (save) { try { localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light'); } catch {} }
-}
-let initialTheme = 'light';
-try { initialTheme = localStorage.getItem(THEME_KEY) || 'light'; } catch {}
-applyTheme(initialTheme);
-themeToggle.addEventListener('click', () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', true));
 const SAVED_REPORTS_KEY = 'dark-pattern-detector.saved-reports.v1';
 const readSavedReports = () => {
   try { const rows = JSON.parse(localStorage.getItem(SAVED_REPORTS_KEY) || '[]'); return Array.isArray(rows) ? rows : []; }
@@ -169,6 +154,7 @@ function renderReport(data, historical = false) {
   data.findings.forEach((f, index) => {
     const card = el('article','finding');
     card.dataset.index = index;
+    card.style.setProperty('--reveal-delay', Math.min(index, 5) * 55 + 'ms');
     card.dataset.impact = String(f.severity).toLowerCase();
     card.style.setProperty('--score', Math.round(f.score * 100) + '%');
     const head = el('div','finding-head');
@@ -188,6 +174,9 @@ function renderReport(data, historical = false) {
         f.score_type === 'uncalibrated_visual_score' ? 'Visual model suggestion · uncalibrated' :
         'Text signal ' + Math.round(f.score*100) + '/100 · ' + (f.source || 'Text and layout')),
       ...(select ? [select] : []));
+    if (Number.isFinite(f.score) && !['none', 'uncalibrated_visual_score'].includes(f.score_type)) {
+      card.querySelector('.score').classList.add('signal-meter');
+    }
     if (f.page_url) card.append(el('p','score', f.phase + ' · ' + f.page_url));
     if (f.prediction) card.append(el('p','score', 'Text model class · ' + f.prediction));
     if (hasEvidenceImage) card.addEventListener('click', () => showEvidencePage(data, f.page_index || 0, index));
@@ -443,7 +432,7 @@ function waitForJob(jobId, deadline) {
 document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => switchMode(b.dataset.mode)));
   $('website-cta').addEventListener('click', () => {
     switchMode('website');
-    $('detector').scrollIntoView({behavior:'smooth', block:'start'});
+    $('detector').scrollIntoView({behavior:'auto', block:'start'});
     $('url-input').focus({preventScroll:true});
   });
 $('url-form').addEventListener('submit', async e => {

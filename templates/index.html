@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f6f5ef">
+  <meta name="theme-color" content="#f5f8fc">
+  <script src="{{ url_for('static', filename='theme.js') }}"></script>
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='mark.svg') }}">
   <title>Dark Pattern Detector</title>
-  <script>try{if(localStorage.getItem('dark-pattern-detector.theme.v1')==='dark')document.documentElement.dataset.theme='dark'}catch{}</script>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <script defer src="{{ url_for('static', filename='app.js') }}"></script>
 </head>
@@ -37,8 +37,13 @@
       <a href="#history">History</a>
       <a href="#privacy">Privacy</a>
     </nav>
-    <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to dark mode" aria-pressed="false">Dark mode</button>
-    <a class="header-cta" href="#detector">Start scanning <svg class="icon"><use href="#i-arrow"/></svg></a>
+    <div class="tools">
+      <button type="button" id="theme" aria-label="Dark mode" aria-pressed="false">
+        <svg class="icon moon" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg>
+        <svg class="icon sun" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+      </button>
+      <a class="header-cta" href="#detector">Start scanning <svg class="icon"><use href="#i-arrow"/></svg></a>
+    </div>
   </div>
 </header>
 <main id="top">
